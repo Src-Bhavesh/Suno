@@ -1,13 +1,14 @@
+import { bedrockClassifier, importantDecision, type Classify } from './importance';
 import { accessSync } from 'node:fs';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type RequestListener, type ServerResponse } from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { createWatchMatcher } from '../domain/watch';
-import { parseWatch } from '../domain/watch-profile';
+import { parseListener } from '../domain/watch-profile';
 import {
   MAX_CONTROL_BYTES, PCM_FRAME_BYTES, WATCH_PROTOCOL_VERSION,
-  type Mode, type WatchControlMessage, type WatchProfile, type WatchServerMessage,
+  type Mode, type WatchControlMessage, type ListenProfile, type WatchServerMessage,
 } from '../shared/protocol';
 import { AWS_REGION, EVIDENCE_GAP, createAwsProvider, type StartProvider } from './aws';
 
@@ -32,7 +33,7 @@ const MODES = ['hi-IN', 'en-IN', 'multi'] as const;
 
 type Timer = ReturnType<typeof setTimeout>;
 type Logical = {
-  readonly watch: WatchProfile; epoch: string;
+  readonly watch: ListenProfile; epoch: string;
   deadline: number; timer: Timer;
 };
 type Grant = {
@@ -53,6 +54,7 @@ type GatewaySettings = {
   sessionMs?: number;
   dailyStarts?: number;
   modes?: readonly Mode[];
+  classify?: Classify;
   fallback?: RequestListener;
 };
 
@@ -139,7 +141,7 @@ function uniqueKeys(raw: string): boolean {
   return true;
 }
 
-type Command = WatchControlMessage | { type: 'start'; epoch: string; watch: WatchProfile };
+type Command = WatchControlMessage | { type: 'start'; epoch: string; watch: ListenProfile };
 
 function control(buf: Buffer): Command | undefined {
   try {
@@ -150,9 +152,9 @@ function control(buf: Buffer): Command | undefined {
     const size = Object.keys(value).length;
     if (size === 3 && (value.type === 'pause' || value.type === 'stop')) return value;
     if (size === 5 && value.type === 'start' && MODES.includes(value.mode)) {
-      const watch = parseWatch(value.watch, value.mode);
+      const watch = parseListener(value.watch, value.mode);
       if (!watch) return undefined;
-      Object.freeze(watch.cueTokens);
+      if (watch.kind !== 'important') Object.freeze(watch.cueTokens);
       if (watch.kind === 'context-id') Object.freeze(watch.contextTokens);
       return { type: 'start', epoch: value.epoch, watch: Object.freeze(watch) };
     }
@@ -160,9 +162,10 @@ function control(buf: Buffer): Command | undefined {
   return undefined;
 }
 
-function sameWatch(a: WatchProfile, b: WatchProfile): boolean {
+function sameWatch(a: ListenProfile, b: ListenProfile): boolean {
   const sameWords = (x: readonly string[], y: readonly string[]) =>
     x.length === y.length && x.every((word, i) => word === y[i]);
+  if (a.kind === 'important' || b.kind === 'important') return a.kind === b.kind && a.mode === b.mode;
   if (a.mode !== b.mode || a.kind !== b.kind || !sameWords(a.cueTokens, b.cueTokens)) return false;
   return a.kind === 'phrase' || (b.kind === 'context-id' && sameWords(a.contextTokens, b.contextTokens));
 }
@@ -225,6 +228,7 @@ export function createGateway(settings: GatewaySettings = {}, provider?: StartPr
   const byUser = new Map<number, Grant>();
   const pendingByUser = new Map<number, number>();
   let pendingProviders = 0;
+  const aiCalls: number[] = [];
   const recentStarts: number[] = [];
   let failedAttempts = 0;
   let failedAuthWindow = -Infinity;
@@ -450,11 +454,30 @@ export function createGateway(settings: GatewaySettings = {}, provider?: StartPr
         if (!live()) return;
         accepted = true;
         setReady();
+        let processedThrough = -1;
         for await (const final of results) {
           if (!live()) break;
           // No pending text is carried across provider events or socket epochs.
           if (!ready || !final || final === EVIDENCE_GAP || final.epoch !== ownEpoch || final.endMs > fed * 100) continue;
-          const decision = matcher?.accept(final);
+          let decision;
+          if (state.watch.kind === 'important') {
+            const classify = settings.classify;
+            if (!classify || final.startMs < processedThrough) continue;
+            processedThrough = final.endMs;
+            const now = performance.now();
+            while (aiCalls.length && now - aiCalls[0] >= DAY_MS) aiCalls.shift();
+            if (aiCalls.length >= 1200) { stop('error', 'ai-limit'); return; }
+            try {
+              decision = await importantDecision(final, (text, signal) => {
+                aiCalls.push(now);
+                return classify(text, signal);
+              }, abort.signal);
+            } catch {
+              if (live()) stop('error', 'ai-unavailable');
+              return;
+            }
+            if (!live()) return;
+          } else decision = matcher?.accept(final);
           if (decision && decision.status !== 'silence' &&
               !send({ type: 'result', v: WATCH_PROTOCOL_VERSION, epoch: ownEpoch, decision })) {
             stop('error', 'output-overflow');
@@ -507,6 +530,7 @@ export function createGateway(settings: GatewaySettings = {}, provider?: StartPr
         epoch = command.epoch;
         const watch = command.watch;
         const prior = grant.logical;
+        if (watch.kind === 'important' && !settings.classify) { stop('error', 'ai-unavailable'); return; }
         if (!modes.has(watch.mode)) { stop('error', 'unsupported-mode'); return; }
         if (grant.usedEpochs.has(epoch) || grant.usedEpochs.size >= MAX_EPOCHS ||
             (prior && !sameWatch(prior.watch, watch))) {
@@ -523,7 +547,7 @@ export function createGateway(settings: GatewaySettings = {}, provider?: StartPr
           }, Math.min(sessionMs, grant.expires - performance.now())).unref(),
         };
         logical.epoch = epoch;
-        matcher = createWatchMatcher(logical.watch, epoch);
+        matcher = logical.watch.kind === 'important' ? undefined : createWatchMatcher(logical.watch, epoch);
         resetInputTimer();
       } else if (epoch && logical && command.epoch === epoch && command.type === 'pause' && ready) {
         stop('paused');
@@ -566,12 +590,15 @@ function main(): void {
   if (live && !previewCodes.length) throw new Error('missing-access-codes');
   const dist = new URL('../../dist/', import.meta.url);
   for (const file of ['index.html', 'mic-worklet.js']) accessSync(new URL(file, dist));
+  const model = process.env.SUNO_BEDROCK_MODEL?.trim();
+  const classify = live && model ? bedrockClassifier(AWS_REGION, model) : undefined;
   const gateway = createGateway({
+    classify,
     origin: process.env.SUNO_ORIGIN,
     previewCodes,
     modes: configuredModes as Mode[],
     fallback: staticApp(fileURLToPath(dist),
-      previewCodes.length ? configuredModes as Mode[] : [], process.env.SUNO_ORIGIN ?? `http://127.0.0.1:${port}`),
+      previewCodes.length ? configuredModes as Mode[] : [], process.env.SUNO_ORIGIN ?? `http://127.0.0.1:${port}`, Boolean(classify)),
   }, live && region ? createAwsProvider(region) : undefined);
   gateway.listen(port, host, () => {
     console.info(JSON.stringify({ event: 'listening', port, live }));

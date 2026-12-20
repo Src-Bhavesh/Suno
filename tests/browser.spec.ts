@@ -37,8 +37,8 @@ function scriptedFinal(epoch: string, id: string, text: string, startMs: number)
 }
 const noRail = /\brail\b|train|station|platform|ट्रेन|प्लेटफ़ॉर्म|स्टेशन/iu;
 
-async function fixture(page: Page, modes: Mode[] = ['hi-IN', 'en-IN']) {
-  await page.route('**/suno-modes.json', route => route.fulfill({ json: { modes } }));
+async function fixture(page: Page, modes: Mode[] = ['hi-IN', 'en-IN'], ai = false) {
+  await page.route('**/suno-modes.json', route => route.fulfill({ json: { modes, ai } }));
   await page.route('**/api/suno/authorize', route => route.fulfill({ status: 204 }));
   await page.route('**/api/suno/stop', route => route.fulfill({ status: 204 }));
   const opened: Open[] = [];
@@ -388,6 +388,7 @@ test('320px Hindi fits, keyboard navigation works, and no motion is required', a
   await page.setViewportSize({ width: 320, height: 640 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await fixture(page, ['hi-IN']);
+  await expect(page.getByRole('combobox')).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'हिन्दी' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -472,7 +473,7 @@ for (const digits of ['123029', '१२३०२९']) {
     await field.press('ControlOrMeta+v');
     await expect(field).toHaveValue(digits);
     await start(page, opened, 0, false);
-    expect(opened[0].start?.watch.cue).toBe(digits);
+    expect(opened[0].start?.watch).toMatchObject({ cue: digits });
   });
 }
 
@@ -819,4 +820,77 @@ test('blocked device storage still allows Hindi cue practice on mobile', async (
   await page.getByRole('button', {name:'संकेत जाँचें'}).click();
   await expect(page.getByText('शब्द मेल खाते हैं।')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('AI alerts work in a hidden tab, suppress repeats, speak locally and stop on freeze', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', {value: class {
+      constructor(public text: string) {}
+    }});
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ lang: 'en-IN', localService: true }],
+      speak: (u: SpeechSynthesisUtterance) => { document.body.dataset.alert = u.text; },
+      cancel: () => { delete document.body.dataset.alert; },
+    } });
+  });
+  const opened = await fixture(page, ['en-IN'], true);
+  await page.getByLabel('AI importance alerts').check();
+  await page.getByLabel('Keep listening in the background').check();
+  await page.getByLabel('Read alerts aloud').check();
+  await page.locator('#code').fill('browser-fixture-not-a-credential');
+  await start(page, opened, 0, false);
+  expect(opened[0].start?.watch).toEqual({kind:'important'});
+  await mic(page, f => { f.background(); f.emit(); });
+  expect(await page.evaluate('window.sunoFixture.active')).toBe(1);
+  const alert = { ...candidate(5, 150, 'Gate changed to seven'), reason: 'ai-important' };
+  result(opened[0], candidate());
+  result(opened[0], alert);
+  await expect(page.locator('body')).toHaveAttribute('data-alert', 'Gate changed to seven');
+  await mic(page, f => f.emit());
+  await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow', '0');
+  result(opened[0], alert);
+  result(opened[0], { ...alert, utterance: 'Boarding has started', span: [151, 200] });
+  await expect(confirmed(page)).toHaveCount(2);
+  await expect(page.locator('body')).toHaveAttribute('data-alert', 'Boarding has started');
+  await page.evaluate(() => document.dispatchEvent(new Event('freeze')));
+  expect(await page.evaluate('window.sunoFixture.active')).toBe(0);
+  await expect(page.locator('body')).not.toHaveAttribute('data-alert');
+  await expect(confirmed(page)).toHaveCount(0);
+});
+
+test('background opt-in cannot authorize a hidden microphone start', async ({ page }) => {
+  const opened = await fixture(page);
+  await page.getByLabel('Keep listening in the background').check();
+  await setUp(page);
+  await mic(page, f => { f.blocked = true; });
+  await page.getByRole('button', {name:'Start listening'}).click();
+  await expect.poll(() => page.evaluate('window.sunoFixture.requested')).toBe(1);
+  await mic(page, f => { f.background(); f.releasePermission(); });
+  await expect.poll(() => page.evaluate('window.sunoFixture.stopped')).toBe(1);
+  expect(opened).toHaveLength(0);
+});
+
+test('speech stays off by default and a review cannot trigger automatic playback', async ({page}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {} });
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{lang:'en-IN', localService:true}],
+      speak: () => { document.body.dataset.spoken = 'yes'; },
+      cancel: () => {},
+    } });
+  });
+  const opened = await fixture(page);
+  await expect(page.getByLabel('Read alerts aloud')).not.toBeChecked();
+  await expect(page.getByLabel('Keep listening in the background')).not.toBeChecked();
+  await expect(page.getByLabel('AI importance alerts')).toHaveCount(0);
+  await page.getByLabel('Read alerts aloud').check();
+  await start(page, opened);
+  result(opened[0], review());
+  await expect(page.locator('article.review')).toBeVisible();
+  await expect(page.locator('body')).not.toHaveAttribute('data-spoken');
+  result(opened[0], candidate());
+  await expect(page.locator('body')).toHaveAttribute('data-spoken','yes');
+  await page.getByRole('button', {name:'Silence alert'}).click();
+  await expect(page.getByRole('button', {name:'Silence alert'})).toHaveCount(0);
+  expect(await page.evaluate('window.sunoFixture.active')).toBe(1);
 });

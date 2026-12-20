@@ -557,3 +557,67 @@ test('HTTP health and live readiness are independent of provider calls', async (
   }
   expect(provider).not.toHaveBeenCalled();
 });
+
+function startImportant(socket: WebSocket) {
+  socket.send(JSON.stringify({ type: 'start', epoch: 'ai-1', v: 2, mode: 'en-IN', watch: { kind: 'important' } }));
+}
+
+test('AI mode requires a configured classifier before opening transcription', async () => {
+  const { provider, streams } = fixture();
+  const gateway = await listen(provider);
+  const c = await gateway.connect(await gateway.authorize());
+  startImportant(c.socket);
+  await vi.waitFor(() => expect(c.messages).toContainEqual(expect.objectContaining({ code: 'ai-unavailable' })));
+  expect(streams).toHaveLength(0);
+});
+
+test('AI checks final speech once and forwards only important original text and timing', async () => {
+  const { provider, streams } = fixture();
+  const classify = vi.fn(async (text: string) => text.includes('delayed'));
+  const gateway = await listen(provider, { classify });
+  const c = await gateway.connect(await gateway.authorize());
+  startImportant(c.socket);
+  c.socket.send(frame);
+  await vi.waitFor(() => expect(c.messages[0]?.type).toBe('ready'));
+  const stream = streams[0];
+  stream.push(result('other', 'stale', 'Flight delayed'));
+  stream.push(result(stream.epoch, 'one', 'Good morning'));
+  stream.push(result(stream.epoch, 'two', 'Flight delayed', 30));
+  stream.push(result(stream.epoch, 'two', 'Flight delayed', 30));
+  await vi.waitFor(() => expect(c.messages).toHaveLength(2));
+  expect(classify).toHaveBeenCalledTimes(2);
+  expect(c.messages[1].decision).toEqual({ status: 'candidate', reason: 'ai-important', utterance: 'Flight delayed', span: [30, 50] });
+  expect(JSON.stringify(c.messages)).not.toContain('Good morning');
+  await control(c.socket, 'stop', stream.epoch);
+});
+
+test('stopping an AI session aborts outstanding classification', async () => {
+  const { provider, streams } = fixture();
+  let pending: AbortSignal | undefined;
+  const gateway = await listen(provider, { classify: (_, signal) => new Promise(resolve => {
+    pending = signal;
+    signal.addEventListener('abort', () => resolve(true));
+  }) });
+  const c = await gateway.connect(await gateway.authorize());
+  startImportant(c.socket);
+  c.socket.send(frame);
+  await vi.waitFor(() => expect(c.messages[0]?.type).toBe('ready'));
+  streams[0].push(result('ai-1', 'one', 'Final call'));
+  await vi.waitFor(() => expect(pending).toBeDefined());
+  await control(c.socket, 'stop', 'ai-1');
+  expect(pending?.aborted).toBe(true);
+  expect(c.messages).toHaveLength(1);
+});
+
+test('failed inference stops the session without leaking provider errors or speech', async () => {
+  const { provider, streams } = fixture();
+  const gateway = await listen(provider, { classify: async () => { throw new Error('private-inference-error'); } });
+  const c = await gateway.connect(await gateway.authorize());
+  startImportant(c.socket);
+  c.socket.send(frame);
+  await vi.waitFor(() => expect(c.messages[0]?.type).toBe('ready'));
+  streams[0].push(result('ai-1', 'one', 'private text'));
+  await vi.waitFor(() => expect(c.messages[1]?.code).toBe('ai-unavailable'));
+  expect(JSON.stringify(c.messages)).not.toContain('private');
+  expect(streams[0].signal.aborted).toBe(true);
+});

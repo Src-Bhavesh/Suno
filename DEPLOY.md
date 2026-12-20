@@ -42,3 +42,9 @@ The image uses a non-root account. Compose publishes only to host loopback and u
 6. Conduct a live acceptance test with consented audio. Check microphone permission, a matching and unrelated announcement, original replay, resume, stop and switching tabs. Test the target phone and network before inviting users.
 
 For an immediate rollback disable live access, restart with SUNO_LIVE_ENABLED=0, and verify /suno-modes.json returns an empty list. Restore the prior image and configuration if needed. Monitor aggregate errors and spend. Keep audio, transcripts, credentials and cookies out of logs.
+
+## Optional AI and background acceptance checks
+
+Set `SUNO_BEDROCK_MODEL` on the server only after authorizing a compatible Bedrock Converse model or inference profile in the configured region. Give the workload the scoped invocation permissions described in the [README](README.md#configure-live-services). Leaving it empty disables AI. The readiness probe checks configuration only.
+
+With consented audio, verify an important announcement, ordinary speech and repeated alerts. Enable background and voice options explicitly. Check switching tabs after Listening appears, closing the page, device lock and speech output. A browser can suspend capture. See [background behavior](README.md#background-behavior) and [cost limits](README.md#cost-and-capacity).

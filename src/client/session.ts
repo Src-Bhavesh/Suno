@@ -1,8 +1,9 @@
+import { createSpokenAlert } from './spoken-alert';
 import { createEvidenceRing, makeWav } from '../audio/pcm';
 import { applyWatchEvidence, planWatchEvidence } from '../domain/watch-evidence';
-import { parseWatch } from '../domain/watch-profile';
+import { parseListener } from '../domain/watch-profile';
 import { PCM_FRAME_BYTES, serializeWatchStart, WATCH_PROTOCOL_VERSION, type Mode, type WatchControlMessage,
-  type WatchInput, type WatchProfile, type WatchServerMessage } from '../shared/protocol';
+  type ListenInput, type ListenProfile, type WatchServerMessage } from '../shared/protocol';
 
 type Phase = 'idle' | 'connecting' | 'listening' | 'replayPaused' | 'interrupted' | 'ended';
 type Capture = {
@@ -17,7 +18,8 @@ type Card = {
 export type InterfaceLanguage = 'en' | 'hi';
 export type SessionView = {
   phase: Phase; notice: string; cards: Card[]; levels: number[]; remaining: number;
-  profile?: WatchProfile; granted: boolean; pendingReplay: boolean;
+  profile?: ListenProfile; granted: boolean; pendingReplay: boolean;
+  speaking?: boolean; voiceFailed?: boolean;
   playing?: number; announcements: { id: number; language: InterfaceLanguage }[];
 };
 const LIMIT = 600_000;
@@ -46,6 +48,9 @@ export function createSession(publish: (view: SessionView) => void, language: ()
     phase: 'idle', notice: '', cards: [], levels: levels(), remaining: LIMIT,
     granted: false, pendingReplay: false, announcements: [],
   };
+  const alert = createSpokenAlert();
+  let background = false;
+  let spoken = false;
   let capture: Capture | undefined;
   let pausedEpoch: string | undefined;
   let playback: HTMLAudioElement | undefined;
@@ -54,8 +59,9 @@ export function createSession(publish: (view: SessionView) => void, language: ()
   let wallEnd = 0;
   let cardId = 0;
   let disposed = false;
+  const recentAlerts = new Map<string, number>();
   let lastConfirmedAt: number | undefined;
-  let watch: { readonly input: WatchInput; readonly mode: Mode } | undefined;
+  let watch: { readonly input: ListenInput; readonly mode: Mode } | undefined;
   const remaining = () => Math.max(0, Math.min(monoEnd - performance.now(), wallEnd - Date.now()));
   const visible = () => document.visibilityState === 'visible';
   const update = (patch: Partial<SessionView>) => {
@@ -72,6 +78,7 @@ export function createSession(publish: (view: SessionView) => void, language: ()
     audio.load();
   }
   function stopCapture(epoch: Capture) {
+    alert.stop();
     epoch.abort.abort();
     window.clearTimeout(epoch.startTimer);
     window.clearTimeout(epoch.inputTimer);
@@ -106,15 +113,20 @@ export function createSession(publish: (view: SessionView) => void, language: ()
     haltPlayback();
     for (const card of view.cards) URL.revokeObjectURL(card.url);
     lastConfirmedAt = undefined;
+    recentAlerts.clear();
     watch = undefined;
     update({
-      phase, notice, profile: undefined, cards: [], remaining: 0, levels: levels(), playing: undefined,
+      phase, notice, speaking: false, voiceFailed: false, profile: undefined, cards: [], remaining: 0, levels: levels(), playing: undefined,
       announcements: [], pendingReplay: false, ...(resetGrant ? { granted: false } : {}),
     });
   }
+  // Background access begins only after the user has started a working session.
+  function canContinue() {
+    return visible() || (background && view.phase === 'listening' && !view.pendingReplay);
+  }
   function safe(epoch: Capture, allowPause = false) {
     if (capture !== epoch || disposed || (!allowPause && epoch.pause)) return false;
-    if (!visible()) { end('interrupted', 'hidden'); return false; }
+    if (!canContinue()) { end('interrupted', 'hidden'); return false; }
     if (!remaining()) { end('ended', 'expired'); return false; }
     return true;
   }
@@ -138,7 +150,8 @@ export function createSession(publish: (view: SessionView) => void, language: ()
     update({ cards, announcements });
   }
   function accept(epoch: Capture, decision: unknown) {
-    const plan = planWatchEvidence(decision, epoch.next);
+    const ai = watch?.input.kind === 'important';
+    const plan = planWatchEvidence(decision, epoch.next, ai);
     if (!plan) return;
     const pcm = epoch.ring.read(plan.from, plan.to);
     if (!pcm) return;
@@ -146,10 +159,25 @@ export function createSession(publish: (view: SessionView) => void, language: ()
     try { url = URL.createObjectURL(makeWav(pcm)); }
     catch { return; }
     finally { pcm.fill(0); }
-    const resolved = applyWatchEvidence(lastConfirmedAt, decision, epoch.next, epoch.monoFirstAt, { ...plan, url });
+    const key = plan.text.trim().toLowerCase().replace(/\s+/g, ' ');
+    const previous = ai ? recentAlerts.get(key) : lastConfirmedAt;
+    const resolved = applyWatchEvidence(previous, decision, epoch.next, epoch.monoFirstAt, { ...plan, url }, ai);
     if (resolved.kind === 'silent') { URL.revokeObjectURL(url); return; }
-    lastConfirmedAt = resolved.lastConfirmedAt;
+    if (ai && resolved.lastConfirmedAt !== undefined) {
+      for (const [text, time] of recentAlerts) if (time <= resolved.lastConfirmedAt - 30000) recentAlerts.delete(text);
+      recentAlerts.set(key, resolved.lastConfirmedAt);
+    } else lastConfirmedAt = resolved.lastConfirmedAt;
     insert({ kind: resolved.kind, url, text: resolved.clip.text, time: epoch.firstAt + resolved.clip.cueAt });
+    if (spoken && resolved.kind === 'confirmed' && capture === epoch && !epoch.pause) {
+      // planWatchEvidence validated the interval before the card was created.
+      const [first, last] = (decision as { span: [number, number] }).span;
+      const samples = epoch.ring.read(first * FRAME / 100, last * FRAME / 100);
+      if (!samples) return;
+      update({ speaking: true, voiceFailed: false });
+      alert.announce(epoch.ctx, resolved.clip.text, samples, ok => {
+        if (capture === epoch && !epoch.pause) update({ speaking: false, voiceFailed: !ok });
+      });
+    }
   }
 
   function play(card: Card) {
@@ -233,13 +261,16 @@ export function createSession(publish: (view: SessionView) => void, language: ()
       epoch.firstAt = Date.now() - 100;
       epoch.monoFirstAt = performance.now() - 100;
     }
+    // Preserve the provider timeline but keep speaker output out of recognition and replay.
+    const suppressed = alert.suppressInput();
+    if (suppressed) data.pcm.fill(0);
     // The worklet sends an exact transferred little-endian Int16Array.
     try { socket.send(data.pcm); } catch { end('interrupted', 'connection'); return; }
     epoch.ring.append(epoch.next, data.pcm);
     epoch.next += FRAME;
     window.clearTimeout(epoch.inputTimer);
     epoch.inputTimer = window.setTimeout(() => end('interrupted', 'input-timeout'), 1900);
-    update({ levels: [...view.levels.slice(1), Math.max(0, Math.min(1, data.rms))] });
+    update({ levels: [...view.levels.slice(1), suppressed ? 0 : Math.max(0, Math.min(1, data.rms))] });
   }
 
   async function open(id: string, wire: string, rawCode: string) {
@@ -273,7 +304,7 @@ export function createSession(publish: (view: SessionView) => void, language: ()
       }
       stage = 'microphone';
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: false, audio: { channelCount: 1, autoGainControl: false, echoCancellation: false, noiseSuppression: false },
+        video: false, audio: { channelCount: 1, autoGainControl: false, echoCancellation: spoken, noiseSuppression: false },
       });
       if (!safe(epoch)) { for (const track of stream.getTracks()) track.stop(); return; }
       epoch.stream = stream;
@@ -305,21 +336,31 @@ export function createSession(publish: (view: SessionView) => void, language: ()
   }
 
   let replayId: number | undefined;
-  function hide() { if (!visible() && active.includes(view.phase)) end('interrupted', 'hidden'); }
+  function hide() {
+    if (!active.includes(view.phase)) return;
+    if (!remaining()) end('ended', 'expired');
+    else if (!canContinue()) end('interrupted', 'hidden');
+  }
   function leave() { if (active.includes(view.phase)) end('interrupted', 'hidden'); }
   document.addEventListener('visibilitychange', hide);
   window.addEventListener('pagehide', leave);
+  document.addEventListener('freeze', leave);
 
   return {
-    start(input: WatchInput, mode: Mode, code: string) {
+    start(input: ListenInput, mode: Mode, code: string, options = { background: false, spoken: false }) {
       if (disposed || active.includes(view.phase) || (!view.granted && !CODE.test(code))) return false;
-      const profile = parseWatch(input, mode);
+      const profile = parseListener(input, mode);
       if (!profile) return false;
       if (!supportsCapture()) { end('interrupted', 'unsupported'); return false; }
       const id = crypto.randomUUID();
       const immutable = Object.freeze({ ...input });
       const wire = serializeWatchStart(id, mode, immutable);
       if (!wire) return false; // Check exact UTF-8 payload before authorization or capture.
+      background = options.background;
+      spoken = options.spoken;
+      if (spoken) {
+        try { window.speechSynthesis?.getVoices(); } catch { /* Original audio remains available. */ }
+      }
       watch = Object.freeze({ input: immutable, mode });
       monoEnd = performance.now() + LIMIT;
       wallEnd = Date.now() + LIMIT;
@@ -341,11 +382,12 @@ export function createSession(publish: (view: SessionView) => void, language: ()
       replayId = id;
       epoch.pause = true; // Block all audio/result handlers before stopping physical capture.
       stopCapture(epoch);
-      update({ pendingReplay: true, notice: 'pausing', levels: levels() });
+      update({ speaking: false, pendingReplay: true, notice: 'pausing', levels: levels() });
       epoch.startTimer = window.setTimeout(() => end('interrupted', 'connection'), 2000);
       try { control(epoch.socket, { type: 'pause', v: WATCH_PROTOCOL_VERSION, epoch: epoch.id }); }
       catch { end('interrupted', 'connection'); }
     },
+    silenceAlert() { alert.stop(); update({ speaking: false }); },
     pauseAudio() { haltPlayback(); update({ playing: undefined }); },
     resume() {
       if (view.phase !== 'replayPaused' || !watch || !pausedEpoch || !remaining()) return false;
@@ -362,6 +404,7 @@ export function createSession(publish: (view: SessionView) => void, language: ()
       disposed = true;
       document.removeEventListener('visibilitychange', hide);
       window.removeEventListener('pagehide', leave);
+      document.removeEventListener('freeze', leave);
       end('ended', 'stopped');
     },
   };

@@ -24,7 +24,14 @@ const en = {
   hi: 'Hindi', english: 'Indian English', multi: 'Hindi + Indian English',
   code: 'Private preview code', codeHint: 'Use the code from your preview operator.',
   privacy: 'Your microphone and privacy',
-  disclosure: 'Keep this tab visible. While connecting and listening, SUNO sends microphone audio to Amazon Transcribe. Stopping or leaving clears this tab’s clips and transcripts, not data held by Amazon.',
+  disclosure: 'SUNO streams microphone audio to Amazon Transcribe during connection and listening. Stopping clears this tab’s clips and transcripts. Amazon’s data policies apply separately.',
+  ai: 'AI importance alerts', aiTitle: 'Important announcements', aiReport: 'AI flagged this message',
+  aiHint: 'Send final speech transcripts to Amazon Bedrock to flag calls, changes, deadlines and requests. No exact cue needed. AI can miss or misjudge a message.',
+  background: 'Keep listening in the background', spoken: 'Read alerts aloud',
+  backgroundHint: 'After Listening appears, you can switch tabs for the rest of the 10-minute session. Audio still streams. Closing the page, sleep or a screen lock can stop listening.',
+  voiceHint: 'People nearby may hear the words or original clip. Mic input is silenced briefly during alerts to prevent feedback.',
+  voiceFailed: 'Audio alert unavailable. Check your sound settings or replay the clip.', silence: 'Silence alert',
+  foreground: 'Keep this tab visible to continue listening.',
   consent: 'Use only audio you have permission to process. Not for private conversations or safety alerts.',
   start: 'Start listening', resume: 'Resume listening', stop: 'Stop listening',
   connecting: 'Connecting', listening: 'Listening', paused: 'Mic off · replay paused', pausing: 'Pausing for replay',
@@ -54,7 +61,14 @@ const hi: typeof en = {
   hi: 'हिन्दी', english: 'भारतीय अंग्रेज़ी', multi: 'हिन्दी और भारतीय अंग्रेज़ी',
   code: 'निजी प्रीव्यू कोड', codeHint: 'प्रीव्यू चलाने वाले व्यक्ति से मिला कोड लिखें।',
   privacy: 'माइक्रोफ़ोन और निजता',
-  disclosure: 'यह टैब सामने रखें। कनेक्ट होते समय और सुनते समय SUNO माइक का ऑडियो Amazon Transcribe को भेजता है। रुकने या इस टैब से जाने पर ऑडियो और टेक्स्ट इस टैब से हटते हैं, Amazon के पास से नहीं।',
+  disclosure: 'कनेक्ट होते समय और सुनते समय SUNO माइक का ऑडियो Amazon Transcribe को भेजता है। रुकने पर इस टैब से ऑडियो और टेक्स्ट हट जाते हैं। Amazon की नीतियाँ अलग से लागू होती हैं।',
+  ai: 'एआई से ज़रूरी सूचनाएँ', aiTitle: 'ज़रूरी घोषणाएँ', aiReport: 'एआई ने ज़रूरी माना',
+  aiHint: 'कॉल, बदलाव, समय सीमा और अनुरोध पहचानने के लिए बोली गई बातों का टेक्स्ट Amazon Bedrock को भेजें। एआई से गलती हो सकती है।',
+  background: 'बैकग्राउंड में सुनते रहें', spoken: 'सूचनाएँ बोलकर सुनाएँ',
+  backgroundHint: 'सुनना शुरू होने पर टैब बदल सकते हैं। 10 मिनट के सत्र में ऑडियो भेजना जारी रहेगा। पेज बंद करने, स्क्रीन लॉक या स्लीप मोड से सुनना रुक सकता है।',
+  voiceHint: 'आसपास के लोग भी सूचना या मूल ऑडियो सुन सकते हैं। आवाज़ दोबारा रिकॉर्ड होने से बचाने के लिए माइक इनपुट थोड़ी देर बंद रहेगा।',
+  voiceFailed: 'सूचना सुनाई नहीं जा सकी। आवाज़ की सेटिंग जाँचें या रिकॉर्डिंग चलाएँ।', silence: 'सूचना की आवाज़ रोकें',
+  foreground: 'सुनना जारी रखने के लिए यह टैब सामने रखें।',
   consent: 'सिर्फ़ वही ऑडियो इस्तेमाल करें जिसकी अनुमति आपके पास है। निजी बातचीत या सुरक्षा अलर्ट के लिए इस्तेमाल न करें।',
   start: 'सुनना शुरू करें', resume: 'फिर सुनना शुरू करें', stop: 'सुनना बंद करें',
   connecting: 'कनेक्ट हो रहा है', listening: 'सुन रहा है', paused: 'माइक बंद है · ऑडियो चलाने के लिए रुका है',
@@ -69,6 +83,8 @@ const hi: typeof en = {
   newAlert: 'आपका संकेत सुनाई दिया। जानकारी के लिए अलर्ट कार्ड खोलें।',
 };
 const notices: Record<string, [string, string, string, string]> = {
+  'ai-unavailable': ['AI analysis unavailable', 'Listening stopped. Check the Bedrock model and access permissions or use an exact cue.', 'एआई उपलब्ध नहीं है', 'सुनना बंद हुआ। Bedrock की सेटिंग जाँचें या संकेत चुनें।'],
+  'ai-limit': ['AI analysis limit reached', 'Use a phrase or ID until the analysis budget resets.', 'एआई की सीमा पूरी हुई', 'फ़िलहाल शब्द या आईडी चुनें।'],
   'config-error': ['Could not load listening settings', 'Text practice is still available.', 'सुनने की सेटिंग लोड नहीं हुई', 'आप टेक्स्ट अभ्यास कर सकते हैं।'],
   disabled: ['Live listening unavailable', 'This private preview has no enabled announcement mode.', 'लाइव सुनने की सुविधा उपलब्ध नहीं है', 'इस निजी प्रीव्यू में कोई घोषणा मोड चालू नहीं है।'],
   'bad-code': ['Preview code not accepted', 'Check the code with your preview operator and try again.', 'प्रीव्यू कोड स्वीकार नहीं हुआ', 'प्रीव्यू चलाने वाले व्यक्ति से कोड जाँचें और फिर कोशिश करें।'],
@@ -77,7 +93,7 @@ const notices: Record<string, [string, string, string, string]> = {
   'mic-denied': ['Microphone permission denied', 'Allow microphone access in this site’s browser settings, then tap Start listening.', 'माइक्रोफ़ोन की अनुमति नहीं मिली', 'ब्राउज़र की साइट सेटिंग में माइक्रोफ़ोन की अनुमति दें, फिर सुनना शुरू करें।'],
   'mic-ended': ['Microphone disconnected', 'Reconnect or select a working microphone, then start again.', 'माइक्रोफ़ोन का कनेक्शन टूट गया', 'माइक्रोफ़ोन जोड़ें या दूसरा माइक्रोफ़ोन चुनें, फिर शुरू करें।'],
   'mic-muted': ['Microphone muted', 'Unmute the device microphone, then start again.', 'माइक्रोफ़ोन म्यूट है', 'डिवाइस का माइक्रोफ़ोन अनम्यूट करें, फिर शुरू करें।'],
-  hidden: ['Tab left the foreground', 'Listening stopped and clips were cleared. Keep this tab visible when you restart.', 'टैब सामने नहीं था', 'सुनना बंद हुआ और ऑडियो हटा दिया गया। फिर शुरू करने पर टैब खुला रखें।'],
+  hidden: ['Tab left the foreground', 'Listening stopped and clips were cleared. Keep this tab visible until listening starts. Your browser may suspend hidden tabs.', 'टैब सामने नहीं था', 'सुनना बंद हुआ और ऑडियो हटा दिया गया। फिर शुरू करने पर टैब खुला रखें।'],
   connection: ['Connection lost', 'Check your connection or code with the preview operator. Start again when ready.', 'कनेक्शन टूट गया', 'अपना कनेक्शन या प्रीव्यू कोड जाँचें। तैयार होने पर फिर शुरू करें।'],
   'capture-gap': ['Microphone input interrupted', 'Check that your microphone stays available, then start again.', 'माइक्रोफ़ोन से ऑडियो मिलना रुक गया', 'माइक्रोफ़ोन की जाँच करें, फिर शुरू करें।'],
   'input-timeout': ['Microphone input interrupted', 'Check that your microphone is still connected, then start again.', 'माइक्रोफ़ोन से ऑडियो मिलना रुक गया', 'माइक्रोफ़ोन का कनेक्शन जाँचें, फिर शुरू करें।'],
@@ -130,6 +146,10 @@ export function App() {
   const [idCue, setIdCue] = useState('');
   const [context, setContext] = useState('');
   const [code, setCode] = useState('');
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [important, setImportant] = useState(false);
+  const [background, setBackground] = useState(false);
+  const [spoken, setSpoken] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [configState, setConfigState] = useState<'loading' | 'failed' | 'ready'>('loading');
   const failed = configState === 'failed';
@@ -145,6 +165,7 @@ export function App() {
     : phase === 'listening' ? labels.listening : phase === 'replayPaused' ? labels.paused : '';
   const [testing, setTesting] = useState(false);
   const practice = testing || modes?.length === 0;
+  const ai = aiAvailable && important && !practice;
   const reason = failed ? 'config-error' : view?.notice || (modes?.length === 0 ? 'disabled' : '');
   const notice = reason ? notices[reason] ?? notices.connection : undefined;
   const noticeTitle = notice?.[localize * 2];
@@ -158,7 +179,7 @@ export function App() {
   const interrupted = phase === 'interrupted' ? labels.interrupted : '';
   const granted = view?.granted === true;
   const codeInvalid = Boolean(code) && !/^[\x21-\x2b\x2d-\x7e]{24,128}$/.test(code);
-  const canStart = !practice && Boolean(parsed) && !oversized && Boolean(modes?.includes(mode)) && (granted || (Boolean(code) && !codeInvalid));
+  const canStart = !practice && (ai || (Boolean(parsed) && !oversized)) && Boolean(modes?.includes(mode)) && (granted || (Boolean(code) && !codeInvalid));
   useEffect(() => {
     let lastAnnouncement = 0;
     const controller = createSession(next => {
@@ -186,10 +207,12 @@ export function App() {
     void fetch('/suno-modes.json', { cache: 'no-store', signal: abort.signal })
       .then(async response => {
         if (!response.ok) throw new Error();
-        const list: unknown = (await response.json()).modes;
+        const config = await response.json();
+        const list: unknown = config.modes;
         if (abort.signal.aborted) return;
         if (!Array.isArray(list) || !list.every(knownMode)) throw new Error();
         const available = [...new Set(list)];
+        setAiAvailable(available.length > 0 && config.ai === true);
         setModes(available);
         setConfigState('ready');
         if (!available.length && attempt === 0) setPhraseCue(value => value || 'Group B now boarding');
@@ -209,7 +232,7 @@ export function App() {
   }, [phase, view]);
   function handleStart(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (canStart && session.current?.start(input, mode, code)) {
+    if (canStart && session.current?.start(ai ? { kind: 'important' } : input, mode, code, { background, spoken })) {
       nextFocus.current = 'watch';
       setCode('');
     }
@@ -248,20 +271,20 @@ export function App() {
       <div className="sr" role="log" aria-label={labels.changed} aria-live="polite" aria-atomic="false" aria-relevant="additions">
         <ol>{view?.announcements.map(item => {
           const spoken = item.language === 'hi' ? hi : en;
-          return <li key={item.id} lang={item.language}>{spoken.newAlert}</li>;
+          return <li key={item.id} lang={item.language}>{view?.profile?.kind === 'important' ? spoken.aiReport : spoken.newAlert}</li>;
         })}</ol>
       </div>
       {!listening && <>
         <section className="intro">
           <div className="eyebrow"><span className="dot" />{labels.ready}</div>
-          <h1 ref={setupHeading} tabIndex={-1}>{labels.intro}</h1>
-          <p>{labels.sub}</p>
+          <h1 ref={setupHeading} tabIndex={-1}>{ai ? labels.aiTitle : labels.intro}</h1>
+          <p>{ai ? (language === 'en' ? 'Listen for changes, calls and deadlines without choosing a phrase. Check the original recording before acting.' : 'बिना किसी खास शब्द के बदलाव, कॉल और समय सीमा की सूचनाएँ सुनें। निर्णय लेने से पहले रिकॉर्डिंग जाँचें।') : labels.sub}</p>
           <Demo key={language} hindi={language === 'hi'} />
           {wave}
-          <ul className="intro-facts"><li>{labels.oneCue}</li><li>{labels.sessionLimit}</li><li>{labels.originals}</li></ul>
+          <ul className="intro-facts"><li>{ai ? labels.ai : labels.oneCue}</li><li>{labels.sessionLimit}</li><li>{labels.originals}</li></ul>
         </section>
         <section className="surface setup">
-          <div className="form-head"><h2>{language === 'en' ? 'Set your cue' : 'अपना संकेत चुनें'}</h2>
+          <div className="form-head"><h2>{ai ? (language === 'en' ? 'Listening settings' : 'सुनने की सेटिंग') : language === 'en' ? 'Set your cue' : 'अपना संकेत चुनें'}</h2>
             {modes?.length ? <button type="button" className="action example" onClick={() => {
               setTesting(!testing);
               setCode('');
@@ -282,6 +305,13 @@ export function App() {
             {interrupted && <p role="status">{interrupted}</p>}<p>{noticeBody}</p>
           </aside>}
           <form onSubmit={handleStart} autoComplete="off">
+            {aiAvailable && !practice && <label className="option ai-option">
+              <input type="checkbox" checked={important} onChange={event => {
+                setImportant(event.target.checked);
+              }}/>
+              <span>{labels.ai}<small>{labels.aiHint}</small></span>
+            </label>}
+            {!ai && <>
             <fieldset className="kind">
               <legend className="sr">{labels.kind}</legend>
               <label><input type="radio" name="watch-kind" checked={kind === 'phrase'} onChange={() => setKind('phrase')} />
@@ -311,13 +341,20 @@ export function App() {
                 onClick={() => example(watch)}>{labels[label]}</button>)}</div>
             </div>
             <SavedCues input={parsed && !oversized ? input : null} hindi={language === 'hi'} select={example}/>
+            </>}
             {modes && (practice ? <>
               <Practice key={JSON.stringify(input)} profile={oversized ? null : parsed} hindi={language === 'hi'}/>
               {!testing && <p className="offline">{failed ? '' : noticeTitle}
                 <button type="button" disabled>{labels.start}</button>
               </p>}
+              {modes.length === 0 && !failed && <details className="live-help">
+                <summary>{language === 'en' ? 'How to enable live alerts' : 'लाइव सूचनाएँ कैसे चालू करें'}</summary>
+                <p className="hint">{language === 'en'
+                  ? 'This server is in practice mode. Live listening needs Amazon Transcribe and an access code. AI importance alerts also need a configured Amazon Bedrock model. Once enabled, choose background listening and spoken alerts before you start.'
+                  : 'यह सर्वर अभ्यास मोड में है। लाइव सुनने के लिए Amazon Transcribe और एक्सेस कोड चाहिए। एआई सूचनाओं के लिए Amazon Bedrock मॉडल भी ज़रूरी है। शुरू करने से पहले बैकग्राउंड और आवाज़ के विकल्प चुनें।'}</p>
+              </details>}
             </> : <>
-            {parsed && !oversized && <p className="preview">
+            {!ai && parsed && !oversized && <p className="preview">
               <span>{labels.preview}</span><bdi>{parsed.cue}</bdi>
               {parsed.kind === 'context-id' && <><span>{labels.withContext}</span><bdi>{parsed.context}</bdi></>}
             </p>}
@@ -337,6 +374,14 @@ export function App() {
                   : 'बिना स्पेस या कॉमा के 24–128 प्रिंट करने योग्य ASCII अक्षर डालें।') : labels.codeHint}
               </p>
             </>}
+            <div className="options">
+              <label className="option"><input type="checkbox" checked={background}
+                onChange={event => setBackground(event.target.checked)}/><span>{labels.background}
+                <small>{background ? labels.backgroundHint : labels.foreground}</small></span></label>
+              <label className="option"><input type="checkbox" checked={spoken}
+                onChange={event => setSpoken(event.target.checked)}/><span>{labels.spoken}
+                <small>{labels.voiceHint}</small></span></label>
+            </div>
             <aside className="privacy"><strong>{labels.privacy}</strong><p>{labels.disclosure}</p><p>{labels.consent}</p></aside>
             <button className="primary action" type="submit" disabled={!canStart}>{labels.start}</button>
             </>)}
@@ -351,8 +396,11 @@ export function App() {
         </div>
         <section className="surface console" aria-label={labels.changed}>
           <p className="eyebrow"><span>{labels.watching}</span><span className="console-lang">{namedMode(labels, view.profile.mode)}</span></p>
-          <h1 className="cue-chip"><bdi>{view.profile.cue}</bdi></h1>
+          <h1 className="cue-chip"><bdi>{view.profile.kind === 'important' ? labels.aiTitle : view.profile.cue}</bdi></h1>
           {view.profile.kind === 'context-id' && <p className="watch-context">{labels.withContext} <bdi>{view.profile.context}</bdi></p>}
+          {(spoken || background) && <p className="hint">{[background && labels.background, spoken && labels.spoken].filter(Boolean).join(' · ')}</p>}
+          {view.speaking && <button type="button" className="action secondary" onClick={() => session.current?.silenceAlert()}>{labels.silence}</button>}
+          {view.voiceFailed && <p role="alert" className="notice small">{labels.voiceFailed}</p>}
           <Signal labels={labels} levels={view.levels} />
           {notice && <aside className="notice small"><strong>{noticeTitle}</strong><p>{noticeBody}</p></aside>}
         </section>
@@ -363,7 +411,7 @@ export function App() {
             const playing = view.playing === card.id;
             return <article className={'surface card ' + card.kind} key={card.id} aria-labelledby={`heading-${card.id} time-${card.id}`}>
               <div className="card-top">
-                <h3 id={'heading-' + card.id}>{card.kind === 'confirmed' ? labels.report : labels.review}</h3>
+                <h3 id={'heading-' + card.id}>{ai ? labels.aiReport : card.kind === 'confirmed' ? labels.report : labels.review}</h3>
                 <time id={'time-' + card.id} dateTime={new Date(card.time).toISOString()}>
                   {new Intl.DateTimeFormat(language === 'hi' ? 'hi-IN' : 'en-IN',
                     { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(card.time)}
@@ -390,7 +438,7 @@ export function App() {
           <button ref={stopButton} className="action stop" type="button" onClick={handleStop}>{labels.stop}</button>
         </div>
       </>}
-      {!practice && <footer><span className="dot"/>{labels.source}</footer>}
+      {!practice && <footer><span className="dot"/>{ai ? (language === 'en' ? 'Identical AI alerts are quiet for 30 seconds.' : 'एक जैसी एआई सूचनाएँ 30 सेकंड तक नहीं दोहराई जातीं।') : labels.source}</footer>}
     </main>
   </div>;
 }

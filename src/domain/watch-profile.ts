@@ -1,4 +1,4 @@
-import type { Mode, WatchProfile } from '../shared/protocol';
+import type { ListenProfile, Mode, WatchProfile } from '../shared/protocol';
 
 export type { WatchInput, WatchProfile } from '../shared/protocol';
 
@@ -106,4 +106,10 @@ export function parseWatch(input: unknown, mode: Mode): WatchProfile | null {
       contextTokens.some((word) => word === id || /[\p{N}]/u.test(word) ||
         /^[a-z]$/u.test(word) || NUMBER_WORDS.has(word))) return null;
   return { kind, cue, mode, cueTokens: [id], context, contextTokens };
+}
+
+export function parseListener(input: unknown, mode: Mode): ListenProfile | null {
+  if (input && typeof input === 'object' && !Array.isArray(input) && 'kind' in input &&
+      input.kind === 'important' && Object.keys(input).length === 1) return { kind: 'important', mode };
+  return parseWatch(input, mode);
 }

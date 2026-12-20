@@ -14,7 +14,7 @@ function status(response: ServerResponse, statusCode: number) {
 }
 
 /** Serve only the build entry, worklet and Vite content-hashed scripts/styles. */
-export function staticApp(buildDir: string, modes: readonly Mode[], websocketOrigin?: string): RequestListener {
+export function staticApp(buildDir: string, modes: readonly Mode[], websocketOrigin?: string, ai = false): RequestListener {
   const rawDir = resolve(buildDir);
   return (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -30,7 +30,7 @@ export function staticApp(buildDir: string, modes: readonly Mode[], websocketOri
     const path = request.url?.split('?', 1)[0] ?? '';
     if (path === '/suno-modes.json') {
       response.setHeader('Content-Type', 'application/json; charset=utf-8');
-      response.end(request.method === 'HEAD' ? undefined : JSON.stringify({ modes }));
+      response.end(request.method === 'HEAD' ? undefined : JSON.stringify(ai ? { modes, ai } : { modes }));
       return;
     }
     const asset = assetPath.exec(path)?.[1];

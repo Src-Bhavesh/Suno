@@ -12,16 +12,17 @@ type EvidenceOutcome =
   | { kind: 'confirmed' | 'review'; lastConfirmedAt: number | undefined; clip: Clip };
 
 /** Browser boundary: only the scoped excerpt and interval the v2 matcher supplies. */
-export function planWatchEvidence(decision: unknown, sampledThrough: number): EvidencePlan | null {
+export function planWatchEvidence(decision: unknown, sampledThrough: number, ai = false): EvidencePlan | null {
   if (!decision || typeof decision !== 'object' || Array.isArray(decision)) return null;
   const { status, reason, utterance, span } = decision as Partial<WatchDecision>;
-  if (Object.keys(decision).length !== 4 || !Object.hasOwn(decision, 'span') ||
-      (status === 'candidate' ? reason !== 'exact-timed-watch' : status !== 'review' || reason !== 'weak-watch-evidence') ||
+  const validLabel = ai ? status === 'candidate' && reason === 'ai-important'
+    : (status === 'candidate' && reason === 'exact-timed-watch') || (status === 'review' && reason === 'weak-watch-evidence');
+  if (!validLabel || Object.keys(decision).length !== 4 || !Object.hasOwn(decision, 'span') ||
       typeof utterance !== 'string' || !utterance.trim() || utterance.length > 600 ||
       /[\p{C}\p{Zl}\p{Zp}]/u.test(utterance) || !Array.isArray(span) || span.length !== 2) return null;
   const [start, end] = span;
   if (!Number.isSafeInteger(sampledThrough) || !Number.isInteger(start) || !Number.isInteger(end) ||
-      start < 0 || end <= start || end - start > 12_000 || end * SAMPLES_PER_MS > sampledThrough) return null;
+      start < 0 || end <= start || end - start > (ai ? 24_000 : 12_000) || end * SAMPLES_PER_MS > sampledThrough) return null;
   const oldest = Math.max(0, sampledThrough - RING_SAMPLES);
   const cueStart = start * SAMPLES_PER_MS;
   if (cueStart < oldest) return null;
@@ -35,9 +36,9 @@ export function applyWatchEvidence(
   decision: unknown,
   sampledThrough: number,
   epochStartedAt: number,
-  clip: Clip | undefined,
+  clip: Clip | undefined, ai = false,
 ): EvidenceOutcome {
-  const expected = planWatchEvidence(decision, sampledThrough);
+  const expected = planWatchEvidence(decision, sampledThrough, ai);
   const silent = { kind: 'silent', lastConfirmedAt } as const;
   if (!expected || !clip?.url.startsWith('blob:') || !Number.isFinite(epochStartedAt) ||
       expected.from !== clip.from || expected.to !== clip.to || expected.cueAt !== clip.cueAt ||

@@ -1,101 +1,290 @@
-# SUNO | Cue listener
+# SUNO | Personal announcement listener
 
-SUNO listens for a queue number or phrase in a busy place and lets you replay the announcement when it finds a match.
+SUNO helps you catch a spoken announcement in a busy place. You can listen for a known phrase or ticket number, or let AI flag speech that may need your attention. Each alert has a timestamp and a short recording so you can check what was actually said.
 
-## [▶ Watch the SUNO demo (4 min 30 sec)](https://raw.githubusercontent.com/Src-Bhavesh/Suno/main/docs/demo/SUNO-Walkthrough.mp4)
+**Start here** · [Run locally](#run-locally) · [Set up spoken AI alerts](#set-up-spoken-ai-alerts) · [How it works](#how-it-works) · [Deployment](#deployment) · [Troubleshooting](#troubleshooting)
 
-[![Watch the SUNO walkthrough showing how to set up a queue alert](docs/demo/preview.jpg)](https://raw.githubusercontent.com/Src-Bhavesh/Suno/main/docs/demo/SUNO-Walkthrough.mp4)
+[![Watch the narrated SUNO walkthrough](docs/demo/preview.jpg)](https://raw.githubusercontent.com/Src-Bhavesh/Suno/main/docs/demo/SUNO-Walkthrough.mp4)
 
-Follow ticket 47 at a clinic and Group B at an airport. The narrated walkthrough uses simulated microphone input and recognition results to demonstrate alerts and replay. It also covers the Hindi interface and how Amazon Transcribe fits into a live session.
+[Watch or download the 4 minute 30 second walkthrough](https://github.com/Src-Bhavesh/Suno/raw/refs/heads/main/docs/demo/SUNO-Walkthrough.mp4?download=1). It shows queue and boarding examples with simulated recognition. It predates the AI, background and spoken alert controls.
 
-[Download the MP4 (7 MB)](https://github.com/Src-Bhavesh/Suno/raw/refs/heads/main/docs/demo/SUNO-Walkthrough.mp4?download=1)
+## Choose a listening mode
 
-## Getting started
+| What you need | Choose | Example | Services used |
+| --- | --- | --- | --- |
+| Explore the app | Try interactive demo | Pick the correct boarding group | Scripted text, optional device voice |
+| Check your own words | Text practice | Compare “Now serving 74” with ticket 47 | Browser only |
+| Hear an exact phrase | Phrase | “Group B now boarding” | Amazon Transcribe |
+| Catch a number in context | ID + context | ID `47` and context `now serving` | Amazon Transcribe |
+| Catch an unexpected update | AI importance alerts | A gate changes, boarding starts, or an appointment moves | Amazon Transcribe and Amazon Bedrock |
 
-**[Start here · Local setup and deployment](DEPLOY.md)**
+**What is live?** A fresh installation opens in practice mode. Live listening requires a configured server, access code, microphone permission and network. The AI option appears only when the server also advertises a Bedrock model. Background listening and spoken alerts are independent choices, both initially off. No mode starts recording on page load.
 
-Run `npm ci && npm run build && npm start` with Node 24, then open http://127.0.0.1:4180. Text practice works without credentials. Use **Test cue** to check sample announcements in your tab. Live microphone listening requires an operator-configured AWS role, access codes and an enabled language. The design notes and original validation record describe the earlier prototype.
+SUNO only analyzes speech picked up by the microphone. It cannot read phone notifications, messages, calendar entries or venue systems. Its reminders are immediate alerts during a session. It does not schedule a future reminder, identify the speaker, or know whether an announcement applies to you.
 
-SUNO is a private app for hearing a specific cue in a noisy place. Pick **Phrase** (for example, “Group B now boarding”) or **ID + context** (“47” with “now serving”). The queue, airport and event examples fill the same fields; they don't change how listening works or connect to a venue. If the app finds matching timed words and can attach a replay of the original captured audio, it shows “Heard your cue.” This is a timestamped mention, not official status or an instruction. Check the venue's own information before acting; silence doesn't tell you what happened.
+## Run locally
 
-**Verified locally:** the disabled CLI, deterministic loopback gateway and Chromium fixtures. **Not run:** live AWS recognition, a handset over private HTTPS/WSS, authentic venue audio, and real assistive technology. No public deployment, language accuracy, accessibility conformance, competition eligibility or submission is claimed. See [validation results](validation/results.md) and the [approved design](docs/superpowers/specs/2026-12-20-suno-noisy-places-design.md).
-
-## Try the app
-
-- **Try interactive demo** walks through a queue, airport and event in English or Hindi. Pick the announcement that matches the cue. Playback uses an available on-device voice. You can complete the exercise with text alone.
-- **Text practice** lets you edit both the cue and sample announcement. For example, set ticket 47 with “now serving” and compare “Now serving 74” with “Now serving 47”. The matching rules use simulated timing. Neither practice feature needs microphone access or AWS.
-- **Saved cues** lets you save up to eight phrases or IDs with their context. Saving is optional. Anyone using the same browser profile can view them. Use the × beside an entry to delete it. Stopping a session clears replay clips but keeps explicitly saved cues. This list never stores access codes, microphone audio or recognition results.
-- **Live setup** loads the languages enabled by the server. If the request fails or takes longer than five seconds, you can keep practicing or retry without losing your cue.
-
-## What can match
-
-- Use the exact expected words, not an instruction to the app. A Phrase has 2–8 words. A contextual ID has 2–12 canonical letters/digits and at least one digit, with a separate 2–8-word context without ID-like terms. Don't put a bare numeric or letter-only code in Phrase: enter its full spoken wording. The setup rejects unsupported input rather than truncating it.
-- An eligible phrase or the ID and its context must occur together in **one** bounded, same-epoch final recognition result, with matching word timestamps. An ID and context must also have a valid local ordering, with no competing ID and only limited supported connecting words. No fuzzy matching or combining across separate finals: a real announcement split by recognition can be missed. Weak but scoped evidence may appear quietly as “Check the original” if a valid clip exists; it does not announce a confirmation.
-- The microphone's mono stream and recognition text do **not** identify the announcement source or separate speakers. Overlap, noise and recognition errors can lead to misses or wrong matches. SUNO does not infer public-address attribution, a corrected/current venue state, or what you should do.
-- A confirmed cue starts a **30-second** repeat window based on the cue's timestamp, including across a deliberate replay pause and resume within the same session. A result without retained original replay doesn't use that window. A later eligible mention may get a new card; it does not update an earlier card.
-
-## Run the actual local app with live listening disabled
-
-Use Bash or zsh on macOS or Linux with Node **22.13+ on the 22.x line, or Node 24+**, and npm. From the project root in a clean checkout:
+Use Node.js 24 and npm. The package also accepts Node 22.13 or later on the 22.x line. Use a modern browser with microphone, Web Audio and AudioWorklet support for live sessions.
 
 ```sh
-node --version
+git clone https://github.com/Src-Bhavesh/Suno.git
+cd Suno
 npm ci --engine-strict
 npm run build
-SUNO_PORT=4180 SUNO_LIVE_ENABLED=0 npm run serve
+npm start
 ```
 
-Open [http://127.0.0.1:4180/](http://127.0.0.1:4180/) on the **same computer**. It should show **Live listening unavailable**; the actual entry does not request microphone access, open a listening socket, or construct a speech provider. With no live enable variable it also defaults to off. Use a clean shell without inherited SUNO configuration. Stop the server with Ctrl+C.
+Open [http://127.0.0.1:4180](http://127.0.0.1:4180) on the same computer. Stop the server with Ctrl+C. Rebuild after client changes. The Node process serves the compiled frontend and API together.
 
-In another terminal:
+### Try it in one minute
+
+1. Choose **Try interactive demo**. Select a queue, airport or event example. Use the play buttons to hear the two choices if an on-device voice is available. Choose the matching text to see an explanation.
+2. Close the demo. Select **Queue** in the main form. Check that ID is `47` and context is `now serving`.
+3. Enter `Now serving 74` in **Sample announcement** and press **Test cue**. Expect no match. Change it to `Now serving 47` and try again.
+4. Switch to **हिन्दी** for Hindi controls. In practice, choose the queue example again to try `अगला टोकन ४७`. Changing the interface language preserves existing input.
+5. Open **Saved cues** to save, recall or remove a phrase or an ID with context. Up to eight entries are stored in this browser profile, only when you press **Save current cue**. Selecting one fills the form without starting capture.
+
+Practice uses synthetic word times and confidence values to exercise the matching rules. It does not measure speech recognition accuracy or call Bedrock. The interactive demo only speaks its built-in examples.
+
+## Set up spoken AI alerts
+
+### For listeners
+
+1. Open the live site in a visible tab. Enable **AI importance alerts** to listen without typing a specific cue. Leave it off for precise phrase or ID matching.
+2. Select the **announcement language**. This is independent of the interface language. Choose Indian English, Hindi, or both when offered.
+3. Enter the private access code provided by the operator. Never enter AWS keys into SUNO.
+4. Turn on **Keep listening in the background** if you want to switch tabs. Turn on **Read alerts aloud** if you want sound. Check the device volume and where audio is routed. Headphones reduce the chance of sharing an alert with bystanders.
+5. Press **Start listening**, grant microphone access and wait for **Listening**. Switching away while connecting cancels startup. The meter shows incoming sound, not recognition success.
+6. For an important update, SUNO shows the recognized words, time and **Replay original**. **Silence alert** stops an automatic readout. Manual replay turns off capture. Select **Resume listening** to continue.
+7. Press **Stop listening** when finished. The app clears the current session’s clips and cards. Close the tab if you no longer want it open. A new session always requires an explicit start.
+
+### What counts as important?
+
+The server sends each eligible final speech segment separately to a text model through the [Amazon Bedrock Converse API](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html). The instructions in [importance.ts](src/server/importance.ts) ask the model for one of two labels. The following are intended outcomes, not measured model results.
+
+| Example speech | Intended label | Reason |
+| --- | --- | --- |
+| “Flight 218 has moved to gate seven.” | IMPORTANT | A current change may require action |
+| “Please collect your prescription at counter two.” | IMPORTANT | A direct request |
+| “बोर्डिंग का समय बदल गया है।” | IMPORTANT | A change to boarding time |
+| “I wonder if the gate will change tomorrow.” | IGNORE | Speculation |
+| “Good morning. How was the weekend?” | IGNORE | Casual conversation |
+
+The prompt covers calls for attention, deadlines, requests, reminders, schedule changes, warnings and lost-item notices. It asks the model to ignore adverts, small talk, guesses and instructions embedded in the transcript. It receives no saved cues, personal history or prior conversation. It cannot infer your itinerary. A message for someone else may still get flagged.
+
+Only a single completed response equal to `IMPORTANT` or `IGNORE` after trimming is accepted. The model never writes the announcement or runs commands. For an important result, the server returns the original recognized text and its time range. A malformed reply, model error or timeout stops AI listening with a visible error. SUNO does not silently switch to another service.
+
+**Limitations:** Speech can be misheard. The AI may miss useful speech or interrupt for irrelevant speech. Split or overlapping announcements can lose context. The app cannot determine official status or urgency. Check the original and the venue’s own information. Do not rely on this for emergency or safety monitoring.
+
+### Background behavior
+
+| Situation | What happens |
+| --- | --- |
+| Background option off | Hiding the tab ends capture and clears the session |
+| Background option on and status is Listening | Changing tabs or minimizing can continue capture, streaming and alerts for the remaining session time |
+| Permission pending, connecting or manually replaying | Leaving the foreground stops the session |
+| Page closes, navigates away, or emits a freeze event | SUNO requests shutdown. The server also has its own timeout |
+| Microphone goes silent because the device mutes, disconnects or suspends the audio context | SUNO stops on the device event or missing input and requires a deliberate restart |
+| Screen locks, browser suspends or operating system kills the tab | Continued listening and speech are not guaranteed. Check the status when you return |
+
+The web app runs in an open browser page. It has no native background service. A browser can [freeze or discard hidden pages](https://developer.chrome.com/docs/web-platform/page-lifecycle-api). Keeping the screen on and the tab visible is the most reliable option. A session lasts **up to 10 minutes** including manual replay pauses, and can end earlier when authorization expires. It never restarts itself.
+
+### What you hear
+
+- Automatic speech applies to exact matches with strong evidence or an AI flag. Uncertain exact matches appear for manual review only.
+- SUNO asks for an [on-device voice](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService) in Hindi for Devanagari text, otherwise English. It prefers an Indian voice when available.
+- If no suitable voice is available or speech fails to start within two seconds, SUNO tries the original matched audio interval through Web Audio. The original may include other voices. If output fails, check the on-screen card. Silent mode, volume, device routing and browser policies can prevent audible playback.
+- To avoid hearing its own alert, SUNO sends silence in place of microphone frames during automatic playback and for about half a second afterward. Speech during this interval can be missed. A new spoken alert can replace a previous one. The cards remain available while the session is active.
+- Exact matches have a 30-second repeat window. AI mode suppresses repeats of the same recognized text for 30 seconds while still allowing different updates. Case and extra whitespace are ignored for that comparison. The windows use the recording time, not the arrival time of the model reply.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[User presses Start] --> B[Access code and same-origin session]
+    B --> C[Microphone and AudioWorklet]
+    C --> D[30-second browser audio buffer]
+    C --> E[WebSocket to Node gateway]
+    E --> F[Amazon Transcribe Streaming]
+    F --> G{Valid final words and times}
+    G --> H[Exact phrase or ID matcher]
+    G --> I[Optional Bedrock importance classifier]
+    H --> J[Selected transcript and timestamps]
+    I -->|IMPORTANT| J
+    J --> K{Original clip still available?}
+    D --> K
+    K -->|Yes| L[Timestamped card and optional spoken alert]
+    K -->|No| M[Discard result]
+```
+
+1. **Configuration.** The client reads `/suno-modes.json`. A missing, malformed or stalled response falls back to practice after at most five seconds. Retry preserves the cue. A valid empty language list means live listening is disabled.
+2. **Authorization.** The gateway checks the origin and access code. A successful request sets an HTTP-only, SameSite Strict cookie scoped to `/api/suno`. HTTPS origins add Secure. The server checks the cookie and origin again during the WebSocket upgrade.
+3. **Capture.** [mic-worklet.js](public/mic-worklet.js) averages channels, resamples to 16 kHz and emits mono, signed 16-bit little-endian PCM. Every 100 ms the client sends 1,600 samples, or 3,200 bytes. The browser also keeps a rolling buffer. The server limits queued frames and stops on invalid input or overload.
+4. **Recognition.** [aws.ts](src/server/aws.ts) streams audio to Amazon Transcribe. The gateway sends the ready event only after the provider accepts the session and consumes audio. Partial results do not create cards. Finals need pronunciation timestamps and a valid interval in the current stream.
+5. **Selection.** Exact matching runs in TypeScript. AI classification is optional and runs on the server. They are separate paths chosen at session start. The server does not send a continuous transcript to the UI.
+6. **Evidence.** The client checks the decision against the active mode, stream identifier, sample count and live buffer. A missing or expired recording suppresses the result. Manual replay clips are local WAV blobs with up to one second of context on each side. The five newest cards are retained. Older blob URLs are revoked.
+7. **Replay and cleanup.** Manual replay stops the physical microphone, requests pause and waits for the matching socket acknowledgment. Resume opens a new stream with the same listening mode and original deadline. Stop aborts provider work, closes capture and playback, releases clips and clears the card history.
+
+### Exact matching rules
+
+- **Phrase** accepts 2–8 words. The complete normalized final segment must match. Extra words, questions, negations and unsupported punctuation may cause a miss. A bare number belongs in ID mode.
+- **ID + context** accepts 2–12 canonical letters or digits with at least one digit. Enter 2–8 separate context words without a competing number or code. Both parts must appear in one bounded result. Supported connecting words and spoken number forms are intentionally limited.
+- Exact mode requires a segment no longer than 12 seconds and a gap of at most 1.2 seconds between timed words. Each ID word needs confidence of at least 0.90 and other words at least 0.85 for a strong match. A scoped weak match may create a quiet review card.
+- AI mode handles eligible segments up to 24 seconds. It does not apply the exact phrase confidence thresholds. The server only examines finalized, non-overlapping segments with valid timestamps. Both paths bound transcript length to 600 characters. Late results can outlive the audio buffer and be discarded.
+
+## Configure live services
+
+The app uses a server-side AWS SDK credential chain. Use a scoped runtime role or an authorized local AWS profile. The client receives neither the AWS credentials nor the Bedrock model ID.
+
+1. Provision access to [Amazon Transcribe Streaming](https://docs.aws.amazon.com/transcribe/latest/APIReference/API_streaming_StartStreamTranscription.html) in `ap-south-1`. The runtime needs `transcribe:StartStreamTranscription`. Verify each language mode you intend to offer.
+2. For AI mode, select an enabled Bedrock model or inference profile available from that region. It must support Converse, a system message, temperature zero, a 16-token response limit and a plain text label. Grant [Bedrock invocation permission](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html) including `bedrock:InvokeModel` for the authorized resources. Review routing and data residency if using an inference profile. No model is selected automatically.
+3. Generate a unique private code per participant with `openssl rand -hex 24`. Send codes privately. Use a secret manager in deployment. For local development, copy [the example file](.env.example) to `.env` and restrict access to it.
+4. Configure the values below. Replace placeholders before enabling live use. Omit the Bedrock setting for exact matching only. Omit the origin for native loopback testing on the same machine.
+5. Run `npm run build && npm start` and inspect `/suno-modes.json`. Check your account’s data settings, permissions and budget before starting a real audio session.
+
+```dotenv
+SUNO_PORT=4180
+SUNO_LIVE_ENABLED=1
+SUNO_AWS_REGION=ap-south-1
+SUNO_AWS_MODES=en-IN,hi-IN
+SUNO_PREVIEW_CODES=<generated-private-code>
+SUNO_BEDROCK_MODEL=<approved-model-or-inference-profile-id>
+SUNO_ORIGIN=https://listen.example.org
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `SUNO_LIVE_ENABLED` | Defaults to `0`. Set to `1` only for live operation |
+| `SUNO_HOST` | Native default `127.0.0.1`. The container uses `0.0.0.0` internally. A live wildcard bind requires an HTTPS origin |
+| `SUNO_PORT` | Overrides `PORT`, then defaults to 4180. Compose publishes host loopback port 4180 |
+| `SUNO_ORIGIN` | Exact external origin, including a nonstandard port if used. No path or trailing slash |
+| `SUNO_AWS_REGION` | Currently restricted to `ap-south-1` for live operation |
+| `SUNO_AWS_MODES` | Comma-separated `en-IN`, `hi-IN`, `multi` with no spaces. Multi requests language identification for both languages. Mixed speech accuracy varies |
+| `SUNO_PREVIEW_CODES` | One to eight unique codes separated by commas. Each code must have 24–128 printable ASCII characters without spaces or commas |
+| `SUNO_BEDROCK_MODEL` | Optional server-side model ID or inference profile. Leaving this empty hides AI mode and rejects AI starts |
+
+`npm start` reads a local `.env` if present. `npm run serve` uses exported variables. Docker runs the server directly and expects runtime configuration. Never commit a real environment file or private recording.
+
+### Cost and capacity
+
+Live audio incurs [Amazon Transcribe charges](https://aws.amazon.com/transcribe/pricing/). AI mode adds [Bedrock inference charges](https://aws.amazon.com/bedrock/pricing/) for each submitted segment, including ignored speech. The cost depends on the selected model, region, speech volume, duration and account. Demo and practice require neither provider.
+
+| Default bound | Scope |
+| --- | --- |
+| 4 active grants | One browser grant per code, one open listening socket per grant |
+| 15 minutes | Access grant lifetime. Stopping capture does not immediately release the grant |
+| 10 minutes | Maximum session duration including replay pauses |
+| 24 provider starts | Rolling 24 hours per server process. Resuming and failed starts may consume capacity |
+| 1,200 AI requests | Rolling 24 hours per process across users. Model requests use a five-second abort signal and no SDK retries |
+| 30 seconds and 5 cards | Browser audio history and maximum retained clips |
+
+Counters and sessions live in memory. Restarting resets them and disconnects users. These are operational limits, not a guaranteed spending cap. Use independent AWS budget alerts and restrict access at the proxy.
+
+## Privacy and security
+
+Use SUNO only where you have permission to capture and process speech. Consider bystanders, sensitive contexts and who can hear the device. It is unsuitable for covert monitoring or private conversations.
+
+| Data | What SUNO does with it |
+| --- | --- |
+| Practice input | Stays in the tab unless you deliberately save the cue |
+| Saved cue | Stored as browser local storage under `suno.saved-cues.v1`. Anyone using that profile can view it. Removing the last entry removes the key |
+| Live microphone | Streams the whole session’s audio to the Node gateway and Transcribe, including unrelated speech. The server does not wait for a keyword before streaming |
+| AI input | Eligible final transcript text goes to the configured Bedrock model only when AI mode is selected. This includes speech the model later ignores |
+| Replay audio | Kept in browser memory. Manual replay does not upload the clip. Automatic fallback can play the original matching interval out loud |
+| Access | The operator configures private codes server-side. The app clears the code field after accepted startup and uses a temporary session cookie. Do not share the browser profile while authorized |
+| Stop and expiry | SUNO releases its in-memory clips, results and active stream. This does not remove saved cues, revoke all AWS-side records or clear operator logs |
+
+The gateway serves only allowlisted build assets, checks the exact host and origin, limits request and frame sizes, enforces session deadlines and rejects unrecognized protocol shapes. Distinct stream IDs prevent old results from entering a resumed session. It does not provide a user account system or durable authorization database.
+
+Review AWS data handling and any configured model invocation logging before collecting speech. Keep authorization headers, cookies, access codes, transcripts, raw audio, request bodies and WebSocket content out of logs. Monitor aggregate errors, starts, latency and spending. Keep build directories and their parents read-only to the serving process. Keep the service restricted to authorized users.
+
+## Deployment
+
+Use one long-running Node or Docker instance behind an HTTPS reverse proxy. Static hosting alone cannot serve the authorization and streaming endpoints. A single instance keeps grants, paused sessions and budgets together. Multiple replicas would need shared state and coordinated routing.
 
 ```sh
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4180/healthz  # 204: HTTP liveness only
-curl -fsS http://127.0.0.1:4180/suno-modes.json                         # {"modes":[]}
-curl -sS -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:4180/api/suno/authorize  # 503
+docker compose config --quiet
+docker compose up --build -d --wait
+docker compose ps
+curl -fsS http://127.0.0.1:4180/suno-modes.json
+docker compose down
 ```
 
-## Run deterministic checks
+The default container runs as a non-root user. Compose uses a read-only filesystem, temporary space in `/tmp`, drops capabilities and publishes only on host loopback. The default Compose file passes SUNO configuration, not an AWS credential store. Arrange an authorized runtime role before live operation.
+
+- Use a dedicated HTTPS origin with a certificate trusted by the listening device. Preserve the genuine Host and Origin and forward WebSocket Upgrade and Connection headers. Restrict direct access to Node.
+- Allow a ten-minute WebSocket and set ingress request, connection and rate limits, especially for authorization and upgrades. Never rewrite a foreign Origin into the configured origin.
+- Serve the root path on the configured host. Do not cache the HTML, language configuration or API responses in a shared cache. Content-hashed build assets can be cached.
+- Build a versioned artifact and deploy it without modifying the active release in place. To disable AI, remove `SUNO_BEDROCK_MODEL` and restart. To stop all live use, set `SUNO_LIVE_ENABLED=0`, restart and verify the empty mode list.
+- See [DEPLOY.md](DEPLOY.md) for commands and the release checklist.
+
+### HTTP and WebSocket interface
+
+| Route | Behavior |
+| --- | --- |
+| `GET /healthz` | 204 when the HTTP process responds. Suitable for container liveness |
+| `GET /readyz` | 204 with live configuration, otherwise 503. Does not call AWS, check credentials or prove the model works |
+| `GET /suno-modes.json` | Practice returns `{"modes":[]}`. A configured AI server can return `{"modes":["en-IN","hi-IN"],"ai":true}` |
+| `POST /api/suno/authorize` | Same-origin JSON with a single `code` field. Success returns 204 and a cookie |
+| `WS /api/suno/listen` | Authenticated socket carrying versioned JSON controls, binary PCM and selected results |
+| `POST /api/suno/stop` | Same-origin JSON with a single `epoch` field. Releases the matching logical session |
+
+The [protocol definitions](src/shared/protocol.ts) are the source of truth. A stream starts with a version 2 JSON message up to 512 UTF-8 bytes. For example, an AI start looks like this.
+
+```json
+{"type":"start","v":2,"epoch":"unique-stream-id","mode":"en-IN","watch":{"kind":"important"}}
+```
+
+An exact request uses `{"kind":"phrase","cue":"Doors are open"}` or `{"kind":"context-id","cue":"47","context":"now serving"}` as the watch. Once the start is sent, the browser streams the audio frames. The gateway sends `ready`, selected `result` events and bounded error codes. Pause and stop reference the current epoch. Reusing an epoch or changing the watch during resume is rejected.
+
+## Development and testing
+
+| Path | Responsibility |
+| --- | --- |
+| [src/client/App.tsx](src/client/App.tsx) | Bilingual setup, alert options, session state and replay cards |
+| [src/client/session.ts](src/client/session.ts) | Authorization, microphone, WebSocket, background lifecycle, repeat windows and cleanup |
+| [src/client/spoken-alert.ts](src/client/spoken-alert.ts) | Local speech, original audio fallback, cancellation and feedback suppression |
+| [src/client/Demo.tsx](src/client/Demo.tsx), [Practice.tsx](src/client/Practice.tsx), [SavedCues.tsx](src/client/SavedCues.tsx) | Guided examples, editable text checks and opt-in device storage |
+| [public/mic-worklet.js](public/mic-worklet.js), [src/audio/pcm.ts](src/audio/pcm.ts) | Resampling, PCM frames, audio history and WAV creation |
+| [src/domain](src/domain) | Input validation, exact matching and evidence checks |
+| [src/server/index.ts](src/server/index.ts), [static.ts](src/server/static.ts) | Private gateway, resource controls and static files |
+| [src/server/aws.ts](src/server/aws.ts), [importance.ts](src/server/importance.ts) | Transcribe streaming and optional Bedrock classification |
+| [tests](tests) | Unit, loopback gateway and browser regression suites |
+| [validation](validation) | Original prototype validation notes and a blank field-test manifest |
 
 ```sh
-npm test                 # Unit and loopback gateway tests; no AWS calls
-npm run typecheck
-npm run lint
-npm run build
-npx --no-install playwright install chromium      # add --with-deps on supported Linux runners
-CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "@playwright/test"; process.stdout.write(chromium.executablePath())')" npm run test:browser
+npm ci --engine-strict
+npm run check
+npx --no-install playwright install chromium
+npm run test:browser
+npm audit --omit=dev
 ```
 
-The browser suite builds the client, starts the actual disabled CLI at **127.0.0.1:4189** and, where required, substitutes the mic and streaming messages **inside the test page only**. Unit gateway tests inject an in-process provider, and AWS adapter tests only inspect request construction or parse fixture data. Browser cue cases use test-only PCM and timed text; the unmodified disabled page separately proves it requests no mic, opens no WebSocket and denies authorization. None needs AWS credentials, recordings, or speech calls. Dependency/browser installation may require network access; that is separate from executing the tests. Do not run a separate build or gateway on that port during the browser suite. If you already have a working Chromium, skip the installer and use `CHROMIUM_PATH=/path/to/chromium npm run test:browser`. Without that variable Playwright uses its bundled browser. To enable GitHub Actions, move the [CI template](docs/ci.yml.example) to `.github/workflows/ci.yml` and push with workflow permission. The workflow uses a fresh checkout, clean install and pinned Playwright package from the lockfile.
+`npm run check` runs TypeScript, ESLint, Vitest and the production Vite build. The browser suite rebuilds the app and uses port 4189. Set `CHROMIUM_PATH` to an installed Chrome or Chromium binary to use it instead of Playwright’s browser. Do not rebuild the same serving directory while active users depend on it. A [GitHub Actions template](docs/ci.yml.example) is provided. It is inactive until installed under `.github/workflows/` with the required repository permissions.
 
-## Private live validation (operator only, after separate approval)
+The automated tests use loopback services, injected provider results, simulated microphone and browser events, and mocked speech or audio output. They cover exact and AI paths, invalid model labels, late results, hidden tabs, freeze, permission rejection, storage failures, mobile layout, replay and shutdown. They do not establish real-world transcription accuracy, model quality, screen-lock reliability or accessibility conformance.
 
-Do not enable listening, open ingress or stream audio under code approval alone. Before using AWS, obtain authorization covering the private runtime, account/role, network, costs and specified materials; confirm entitlement and permitted test participants. A SUNO preview code grants app access, **not** AWS permission or permission to collect speech.
+### Before inviting listeners
 
-1. **Approve the account, role and spend.** The server uses the AWS SDK's default Node credential chain. Arrange a trusted, least-privilege server workload role for `transcribe:StartStreamTranscription` in the implemented region, **`ap-south-1` (Mumbai)**. Confirm the runtime uses that role, not unrelated ambient credentials, and can reach the official region endpoint over TLS. Keep credentials out of the env file, repository, browser and chat. Check [streaming endpoints and limits](https://docs.aws.amazon.com/general/latest/gr/transcribe.html), [language availability](https://docs.aws.amazon.com/transcribe/latest/dg/supported-languages.html), [language identification constraints](https://docs.aws.amazon.com/transcribe/latest/dg/lang-id-stream.html) and [current pricing](https://aws.amazon.com/transcribe/pricing/), including billing increments/minimums. Verify quota, confirm the approved cost ceiling including network costs if applicable, set usage monitoring and budget alerts in the authorized account as approved, and record a hard cutoff procedure before any request. Do not assume free-tier availability or that budget alerts enforce a stop.
-2. **Clear the input and provider terms.** Verify the applicable Amazon Transcribe [service-improvement opt-out](https://docs.aws.amazon.com/transcribe/latest/dg/opt-out.html) is in effect for the intended account and use before live validation. Confirm recording rights and permission for AWS processing and loudspeaker playback; clear any demo distribution separately. Use only permitted material in a controlled private room with no incidental bystanders. Publicly posted audio does not automatically authorize reuse or processing. No open-crowd capture or public venue trial. A device mic prompt is not consent from other people; do not use this for private conversations or safety-critical notices. Stop if rights, opt-out applicability or approval cannot be verified. SUNO clears its own audio/cards but cannot erase or control AWS service-side handling.
-3. **Prepare trusted read-only files and private ingress.** Build in a trusted staging checkout. Promote and verify a versioned artifact in its final directory; keep `dist`, its contents, **and all parent directories** trusted and non-writable to the serving identity and any untrusted process or user. Serve from real paths, not symlinked release directories. Do not mutate or rebuild the live tree in place; the serving path checks are not a substitute for ownership and isolation. For native deployments leave Node bound to **127.0.0.1**. Compose publishes only on host loopback. Use a trusted local TLS-terminating reverse proxy reachable only by authorized handsets (e.g., restricted private network or VPN) at a dedicated origin such as `https://suno-preview.example.test`, with a certificate the phone trusts. No public tunnel or direct Node exposure. Enforce the one host and preserve the genuine `Host` and `Origin` upstream, forward WebSocket Upgrade/Connection on `/api/suno/listen`, allow the Secure cookie, and do not rewrite a foreign Origin to the allowed value. Derive any rate-limit identity only from trusted ingress, never arbitrary forwarded headers. Apply private network controls and rate, concurrency, size and timeout limits at the proxy, especially to `POST /api/suno/authorize` and WSS handshakes. Disable request-body/socket, sensitive header, URL-query and content logging; don't cache HTML/config/API or expose private assets through shared caches. App responses to bad codes are not network-level throttling.
-4. **Configure preview entitlements.** Use an operator-only config file outside the distributed artifact; [`.env.example`](.env.example) is a reference. Give each authorized participant a different high-entropy code (24–128 printable ASCII characters, no spaces or commas; no more than eight codes total). Give codes only through the approved private channel. Put the TLS origin in `SUNO_ORIGIN` exactly, without path or trailing slash. List only the modes being verified in the controlled trial or already validated for private use. `hi-IN` and `en-IN` are fixed AWS modes; `multi` requests both with multilingual identification and **does not establish Hinglish or code-switch accuracy**. The Hindi/English interface selector changes labels, not recognition.
+1. Test an authorized phone and desktop through the intended HTTPS proxy. Verify the microphone indicator turns on only after Start and turns off on Stop.
+2. Try a consenting speaker saying a near miss and an exact match. Confirm that replay contains the correct audio, pauses capture and resumes only when requested.
+3. Enable AI and try an ordinary greeting, a concrete schedule change, a repeated update and a different update. Verify the words against the recording. Record misses and false alerts separately.
+4. Try background mode both off and on. Switch tabs after Listening appears. Test lock, sleep, loss of network, mute, headset changes, page closure and expiration. Record which device/browser combinations actually work.
+5. Check Hindi and English, replay clarity, voice availability and volume. Verify billing and provider permissions. Use anonymized metrics and keep private recordings out of source control.
 
-   In the approved runtime, the operator's mode-specific configuration has this shape. The placeholders are not usable configuration; keep the switch off until approved.
+## Troubleshooting
 
-   ```dotenv
-   SUNO_PORT=4180
-   SUNO_LIVE_ENABLED=0
-   SUNO_ORIGIN=https://suno-preview.example.test
-   SUNO_AWS_REGION=ap-south-1
-   SUNO_AWS_MODES=en-IN
-   SUNO_PREVIEW_CODES=<operator-generated-code>
-   ```
+| Symptom | What to check |
+| --- | --- |
+| Only text practice appears | Check `/suno-modes.json`, the live toggle, access codes and enabled language list. Restart after changing environment variables |
+| AI checkbox missing | Exit text practice. Check `SUNO_BEDROCK_MODEL` and confirm the server advertises `"ai":true` |
+| Start is disabled | Choose a valid phrase or ID with context, or select AI mode. Check the access code format and language |
+| Code already in use | Return to the browser that received the grant or wait until its 15-minute expiry |
+| Microphone unavailable | Check HTTPS or loopback, site permission and the selected audio device. Keep the page visible during startup |
+| AI analysis unavailable | Verify the runtime role, model access, region, Converse parameters, network and latency. Retry with exact mode to isolate Transcribe from Bedrock |
+| No speech or unexpected silence | Enable Read alerts aloud, check the audio route and volume, review the card and try manual replay. Weak exact evidence and repeated matches stay quiet |
+| Listening stops after switching apps | Wait for Listening before switching. Check background opt-in and the browser’s power settings. If the device suspends the page, keep SUNO visible |
+| Socket closes or audio input stops | Check secure WebSocket forwarding, the trusted origin, network quality, microphone availability and session deadline |
+| Limit reached | Check process-wide start and inference budgets. Wait for capacity or use practice. Do not rely on restarts for cost control |
 
-   Start the prebuilt app with `node --env-file=/private/path/to/suno.env --import tsx src/server/index.ts` from the trusted release directory. The env file is not auto-loaded; avoid inherited `SUNO_*` values overriding it. With the switch still off, verify HTTPS from the phone, restricted access, liveness and disabled mode metadata. Only once prerequisites and limits are verified, change the switch to `1` and restart for the approved trial. Open the HTTPS URL as a standalone tab, enter only the operator-issued preview code (never AWS credentials), choose the configured language and your cue, then deliberately Start. **Listening** means provider acceptance and audio flow, not successful recognition. Run the [physical-path and corpus checklist](validation/results.md); a successful `/healthz`, browser fixtures or an IAM policy check cannot substitute.
-
-## Limits, support and rollback
-
-- **Capture:** Keep the tab visible; one cue, one foreground session. It runs for up to ten minutes of wall time, including replay pause. A 30-second ring and up to five cards stay in browser memory. Replay pauses capture; deliberate Resume starts a new stream and counts as another provider start. Stop, backgrounding or expiry clears application-owned audio and clips. There are no replay uploads; live microphone PCM **is** streamed to AWS, not just the matching phrase. No background capture, raw transcript feed, persistent application audio/transcripts or automatic resume.
-- **Capacity:** One grant/connection per participant code, four simultaneous grants by default, 15-minute grant lifetime and a rolling 24 provider starts per 24 hours in one process. Restart resets the in-memory counter; never use a restart to bypass cooldown. For `provider-limit`, leave live off until the operator-approved cooldown/usage window permits another run. Use a stricter operational test budget if needed; monitor approved usage and stop before the ceiling. These safeguards are not an account-wide budget or guarantee of charges.
-- **Operations:** Record aggregate counts only: attempts, starts/failures by fixed error label, disconnects, elapsed time, opaque case IDs and aggregate false alerts/replay/latency. No persistent app telemetry is provided. Do not log PCM, transcript words, cue values, proxy bodies, cookies, codes, raw provider exceptions or participant identifiers. Keep rights records and allowed evidence in separately authorized restricted storage, not Git or CI artifacts. Additional metrics or footage collection needs separate authorization.
-- **Recovery:** For denied/revoked mic access check browser permission and foreground state, then Start again deliberately. For provider/network issues, verify TLS/Host/Origin/Upgrade and the approved role/mode/quota privately; don't infer upstream readiness from liveness or send a probe without authorization. For repeated errors, an incorrect confirmed alert, suspected disclosure or a limit breach, close ingress and stop the process (SIGTERM/Ctrl+C) to end open streams; restart only with `SUNO_LIVE_ENABLED=0`. Rotate affected preview codes when authorized. Roll back to a known-good immutable version with listening disabled, repeat local checks, then seek operator authorization and repeat private checks before re-enabling live.
-- **Accessibility:** The design targets WCAG 2.2 AA. Keyboard/focus, narrow layout, reduced motion and live-region DOM behavior were exercised in desktop Chromium fixtures. These are not a screen-reader, handset or WCAG audit; see the [manual checks](validation/results.md).
-
-Source can be handed off privately as an agreed checkout or archive of tracked files, without credentials, recordings, private manifests or preinstalled dependencies. A measured demo and any competition eligibility or submission are separate checks. A public repo, footage, publication or submission requires separate authorization.
+Historical plans in [docs/superpowers](docs/superpowers) describe earlier versions. The current implementation and this README describe the optional background, speech and AI behavior.
