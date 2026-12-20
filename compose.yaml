@@ -1,0 +1,18 @@
+services:
+  suno:
+    build: .
+    ports:
+      - "127.0.0.1:4180:4180"
+    environment:
+      SUNO_LIVE_ENABLED: ${SUNO_LIVE_ENABLED:-0}
+      SUNO_ORIGIN: ${SUNO_ORIGIN:-}
+      SUNO_AWS_REGION: ${SUNO_AWS_REGION:-}
+      SUNO_AWS_MODES: ${SUNO_AWS_MODES:-}
+      SUNO_PREVIEW_CODES: ${SUNO_PREVIEW_CODES:-}
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

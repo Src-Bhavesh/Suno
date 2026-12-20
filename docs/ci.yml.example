@@ -1,0 +1,47 @@
+name: SUNO fixtures
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUNO_LIVE_ENABLED: '0'
+      AWS_EC2_METADATA_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: npm
+      - name: Verify runtime and install from the lockfile
+        run: |
+          node --version
+          npm --version
+          npm ci --engine-strict
+      - name: Verify watch and loopback gateway fixtures (injected provider only)
+        run: npm test
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - name: Install the lockfile's Playwright Chromium
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Verify the disabled CLI and both cue paths in Chromium fixtures
+        run: |
+          CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "@playwright/test"; process.stdout.write(chromium.executablePath())')"
+          test -x "$CHROMIUM_PATH"
+          CHROMIUM_PATH="$CHROMIUM_PATH" npm run test:browser
+      - name: Smoke test packaged server
+        run: |
+          docker compose config --quiet
+          trap 'docker compose down' EXIT
+          docker compose up --build --wait --wait-timeout 120
+          curl -fsS http://127.0.0.1:4180/ | grep -q 'SUNO'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:4180/readyz)" = 503
+          curl -fsS http://127.0.0.1:4180/suno-modes.json | grep -Fq '{"modes":[]}'
