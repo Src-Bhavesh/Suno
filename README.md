@@ -1,5 +1,17 @@
 # SUNO | Cue listener
 
+SUNO listens for a queue number or phrase in a busy place and lets you replay the announcement when it finds a match.
+
+## [▶ Watch the SUNO demo (4 min 30 sec)](https://raw.githubusercontent.com/Src-Bhavesh/Suno/main/docs/demo/SUNO-Walkthrough.mp4)
+
+[![Watch the SUNO walkthrough showing how to set up a queue alert](docs/demo/preview.jpg)](https://raw.githubusercontent.com/Src-Bhavesh/Suno/main/docs/demo/SUNO-Walkthrough.mp4)
+
+Follow ticket 47 at a clinic and Group B at an airport. The narrated walkthrough uses simulated microphone input and recognition results to demonstrate alerts and replay. It also covers the Hindi interface and how Amazon Transcribe fits into a live session.
+
+[Download the MP4 (7 MB)](https://github.com/Src-Bhavesh/Suno/raw/refs/heads/main/docs/demo/SUNO-Walkthrough.mp4?download=1)
+
+## Getting started
+
 **[Start here · Local setup and deployment](DEPLOY.md)**
 
 Run `npm ci && npm run build && npm start` with Node 24, then open http://127.0.0.1:4180. Text practice works without credentials. Use **Test cue** to check sample announcements in your tab. Live microphone listening requires an operator-configured AWS role, access codes and an enabled language. The design notes and original validation record describe the earlier prototype.
