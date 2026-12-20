@@ -4,7 +4,7 @@ export default defineConfig({
   testMatch: 'browser.spec.ts',
   use: {
     baseURL: 'http://127.0.0.1:4189',
-    launchOptions: { executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' },
+    launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
   },
   webServer: {
     command: 'npm run build && npm run serve',

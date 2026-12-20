@@ -72,6 +72,7 @@ const examples = [
   { label: 'event', input: { kind: 'phrase', cue: 'Doors are open' } },
 ] as const satisfies readonly { label: keyof typeof en; input: WatchInput }[];
 const notices: Record<string, [string, string, string, string]> = {
+  'config-error': ['Could not load listening settings', 'Text practice is still available.', 'सुनने की सेटिंग लोड नहीं हुई', 'आप टेक्स्ट अभ्यास कर सकते हैं।'],
   disabled: ['Live listening unavailable', 'This private preview has no enabled announcement mode.', 'लाइव सुनने की सुविधा उपलब्ध नहीं है', 'इस निजी प्रीव्यू में कोई घोषणा मोड चालू नहीं है।'],
   'bad-code': ['Preview code not accepted', 'Check the code with your preview operator and try again.', 'प्रीव्यू कोड स्वीकार नहीं हुआ', 'प्रीव्यू चलाने वाले व्यक्ति से कोड जाँचें और फिर कोशिश करें।'],
   'grant-in-use': ['Preview code already in use', 'Use the browser that first authorized this code, or ask your operator.', 'प्रीव्यू कोड पहले से इस्तेमाल हो रहा है', 'जिस ब्राउज़र में पहले कोड डाला था उसे खोलें, या प्रीव्यू चलाने वाले से पूछें।'],
@@ -132,7 +133,9 @@ export function App() {
   const [idCue, setIdCue] = useState('');
   const [context, setContext] = useState('');
   const [code, setCode] = useState('');
-  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [configState, setConfigState] = useState<'loading' | 'failed' | 'ready'>('loading');
+  const failed = configState === 'failed';
   const [modes, setModes] = useState<Mode[]>();
   const [mode, setMode] = useState<Mode>('en-IN');
   const [language, setLanguage] = useState<InterfaceLanguage>('en');
@@ -145,7 +148,7 @@ export function App() {
     : phase === 'listening' ? labels.listening : phase === 'replayPaused' ? labels.paused : '';
   const [testing, setTesting] = useState(false);
   const practice = testing || modes?.length === 0;
-  const reason = view?.notice || (modes?.length === 0 ? 'disabled' : '');
+  const reason = failed ? 'config-error' : view?.notice || (modes?.length === 0 ? 'disabled' : '');
   const notice = reason ? notices[reason] ?? notices.connection : undefined;
   const noticeTitle = notice?.[localize * 2];
   const noticeBody = notice?.[localize * 2 + 1];
@@ -156,7 +159,8 @@ export function App() {
   const contextInvalid = kind === 'context-id' && Boolean(context && !parseWatch({ kind, cue: '47', context }, mode));
   const interrupted = phase === 'interrupted' ? labels.interrupted : '';
   const granted = view?.granted === true;
-  const canStart = !practice && Boolean(parsed) && !oversized && Boolean(modes?.includes(mode)) && (granted || /^[\x21-\x2b\x2d-\x7e]{24,128}$/.test(code));
+  const codeInvalid = Boolean(code) && !/^[\x21-\x2b\x2d-\x7e]{24,128}$/.test(code);
+  const canStart = !practice && Boolean(parsed) && !oversized && Boolean(modes?.includes(mode)) && (granted || (Boolean(code) && !codeInvalid));
   useEffect(() => {
     let lastAnnouncement = 0;
     const controller = createSession(next => {
@@ -169,18 +173,33 @@ export function App() {
       } else setView(next);
     }, () => announcementLanguage.current);
     session.current = controller;
+    return () => { controller.dispose(); session.current = null; };
+  }, []);
+  useEffect(() => {
     const abort = new AbortController();
+    function fallback() {
+      setConfigState('failed');
+      setModes([]);
+    }
+    const timeout = window.setTimeout(() => {
+      abort.abort();
+      fallback();
+    }, 5000);
     void fetch('/suno-modes.json', { cache: 'no-store', signal: abort.signal })
       .then(async response => {
         if (!response.ok) throw new Error();
-        const list = (await response.json() as { modes?: unknown }).modes;
-        const available = Array.isArray(list) ? [...new Set(list.filter(knownMode))] : [];
+        const list: unknown = (await response.json()).modes;
+        if (abort.signal.aborted) return;
+        if (!Array.isArray(list) || !list.every(knownMode)) throw new Error();
+        const available = [...new Set(list)];
         setModes(available);
-        if (!available.length) setPhraseCue(value => value || 'Group B now boarding');
+        setConfigState('ready');
+        if (!available.length && attempt === 0) setPhraseCue(value => value || 'Group B now boarding');
         if (available.length) setMode(available.includes('en-IN') ? 'en-IN' : available[0]);
-      }).catch(() => { if (!abort.signal.aborted) { setFailed(true); setModes([]); } });
-    return () => { abort.abort(); controller.dispose(); session.current = null; };
-  }, []);
+      }).catch(() => { if (!abort.signal.aborted) fallback(); })
+      .finally(() => window.clearTimeout(timeout));
+    return () => { window.clearTimeout(timeout); abort.abort(); };
+  }, [attempt]);
   useEffect(() => { document.documentElement.lang = language; }, [language]);
   useLayoutEffect(() => {
     const target = nextFocus.current;
@@ -250,7 +269,16 @@ export function App() {
             }}>{testing ? (language === 'en' ? 'Back to live setup' : 'लाइव सेटअप पर लौटें')
               : (language === 'en' ? 'Try text practice' : 'टेक्स्ट अभ्यास करें')}</button>
               : practice && <span>{language === 'en' ? 'Text practice' : 'टेक्स्ट अभ्यास'}</span>}</div>
-          {failed && <aside className="notice"><button className="action secondary" onClick={() => location.reload()}>{language === 'en' ? 'Connection failed · Retry' : 'कनेक्शन नहीं हुआ · फिर कोशिश करें'}</button></aside>}
+          {failed && <aside className="notice">
+            <strong>{noticeTitle}</strong><p>{noticeBody}</p>
+            <button className="action secondary" type="button" onClick={() => {
+              setConfigState('loading');
+              setAttempt(value => value + 1);
+            }}>{language === 'en' ? 'Retry connection' : 'फिर कोशिश करें'}</button>
+          </aside>}
+          {configState === 'loading' && <p role="status" className="hint">
+            {language === 'en' ? 'Checking listening settings…' : 'सुनने की सेटिंग जाँची जा रही है…'}
+          </p>}
           {notice && !practice && <aside className="notice"><strong>{noticeTitle}</strong>
             {interrupted && <p role="status">{interrupted}</p>}<p>{noticeBody}</p>
           </aside>}
@@ -283,7 +311,7 @@ export function App() {
               <div>{examples.map(({ label, input }) => <button className="example action" key={label} type="button"
                 onClick={() => example(input)}>{labels[label]}</button>)}</div>
             </div>
-            {practice ? <>
+            {modes && (practice ? <>
               <Practice key={JSON.stringify(input)} profile={oversized ? null : parsed} hindi={language === 'hi'}/>
               {!testing && <p className="offline">{failed ? '' : noticeTitle}
                 <button type="button" disabled>{labels.start}</button>
@@ -303,12 +331,15 @@ export function App() {
             {!granted && <>
               <label htmlFor="code">{labels.code}</label>
               <input id="code" type="password" name="preview_code" autoComplete="off" value={code} maxLength={128}
-                aria-describedby="code-hint" onChange={event => setCode(event.target.value)} spellCheck={false} />
-              <p className="hint" id="code-hint">{labels.codeHint}</p>
+                aria-invalid={codeInvalid} aria-describedby="code-hint" onChange={event => setCode(event.target.value)} spellCheck={false} />
+              <p className={codeInvalid ? 'hint invalid' : 'hint'} id="code-hint">
+                {codeInvalid ? (language === 'en' ? 'Enter 24–128 printable ASCII characters without spaces or commas.'
+                  : 'बिना स्पेस या कॉमा के 24–128 प्रिंट करने योग्य ASCII अक्षर डालें।') : labels.codeHint}
+              </p>
             </>}
             <aside className="privacy"><strong>{labels.privacy}</strong><p>{labels.disclosure}</p><p>{labels.consent}</p></aside>
             <button className="primary action" type="submit" disabled={!canStart}>{labels.start}</button>
-            </>}
+            </>)}
           </form>
         </section>
       </>}

@@ -700,3 +700,37 @@ test('live users can practice without authorization, microphone or socket', asyn
   expect(opened).toHaveLength(0);
   expect(await page.evaluate('window.sunoFixture.requested')).toBe(0);
 });
+
+test('malformed settings fall back to practice and retry preserves the cue', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/suno-modes.json', route => route.fulfill({
+    json: { modes: ++calls === 1 ? ['unknown'] : ['en-IN'] },
+  }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Queue', exact: true }).click();
+  await page.locator('#cue').fill('92');
+  await page.getByRole('button', { name: 'Test cue' }).click();
+  await expect(page.getByText('Cue matched in the sample.')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry connection' }).click();
+  await expect(page.locator('#mode')).toHaveValue('en-IN');
+  await expect(page.locator('#cue')).toHaveValue('92');
+  await expect(page.locator('#context')).toHaveValue('now serving');
+  await page.locator('#code').fill('short');
+  await expect(page.locator('#code')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('button', { name: 'Start listening' })).toBeDisabled();
+  await page.locator('#code').fill('browser-fixture-not-a-credential');
+  await expect(page.getByRole('button', { name: 'Start listening' })).toBeEnabled();
+  expect(calls).toBe(2);
+});
+
+test('a stalled settings request leaves local practice usable', async ({ page }) => {
+  await page.clock.install();
+  await page.route('**/suno-modes.json', () => {});
+  await page.goto('/');
+  await expect(page.getByText('Checking listening settings…')).toBeVisible();
+  await page.clock.fastForward(5100);
+  await expect(page.getByRole('button', { name: 'Retry connection' })).toBeVisible();
+  await page.getByRole('button', { name: 'Event', exact: true }).click();
+  await page.getByRole('button', { name: 'Test cue' }).click();
+  await expect(page.getByText('Cue matched in the sample.')).toBeVisible();
+});
