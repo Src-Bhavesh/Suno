@@ -5,7 +5,7 @@ import type { WatchProfile } from '../shared/protocol';
 
 // Isolated from session state. Synthetic timings exercise the same word rules
 // but can never create a live alert or stand in for microphone evidence.
-function checkText(profile: WatchProfile, text: string) {
+export function checkText(profile: WatchProfile, text: string) {
   const tokens = wordsOf(text).map(({ start, end }, i) => ({
     text: text.slice(start, end), startMs: i * 300, endMs: i * 300 + 250, confidence: 1,
   }));

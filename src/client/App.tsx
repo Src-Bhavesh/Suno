@@ -1,3 +1,5 @@
+import { SavedCues } from './SavedCues';
+import { Demo, scenarios } from './Demo';
 import { Practice, Wave } from './Practice';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
@@ -66,11 +68,6 @@ const hi: typeof en = {
   interrupted: 'अभी सुन नहीं रहा है। कुछ घोषणाएँ छूट सकती हैं।',
   newAlert: 'आपका संकेत सुनाई दिया। जानकारी के लिए अलर्ट कार्ड खोलें।',
 };
-const examples = [
-  { label: 'queue', input: { kind: 'context-id', cue: '47', context: 'now serving' } },
-  { label: 'airport', input: { kind: 'phrase', cue: 'Group B now boarding' } },
-  { label: 'event', input: { kind: 'phrase', cue: 'Doors are open' } },
-] as const satisfies readonly { label: keyof typeof en; input: WatchInput }[];
 const notices: Record<string, [string, string, string, string]> = {
   'config-error': ['Could not load listening settings', 'Text practice is still available.', 'सुनने की सेटिंग लोड नहीं हुई', 'आप टेक्स्ट अभ्यास कर सकते हैं।'],
   disabled: ['Live listening unavailable', 'This private preview has no enabled announcement mode.', 'लाइव सुनने की सुविधा उपलब्ध नहीं है', 'इस निजी प्रीव्यू में कोई घोषणा मोड चालू नहीं है।'],
@@ -153,6 +150,7 @@ export function App() {
   const noticeTitle = notice?.[localize * 2];
   const noticeBody = notice?.[localize * 2 + 1];
   const input: WatchInput = kind === 'phrase' ? { kind, cue: phraseCue } : { kind, cue: idCue, context };
+  const useHindiExamples = modes?.length ? mode === 'hi-IN' || (mode === 'multi' && language === 'hi') : language === 'hi';
   const parsed = parseWatch(input, mode);
   const oversized = parsed !== null && serializeWatchStart(EXAMPLE_EPOCH, mode, input) === null;
   const cueInvalid = kind === 'phrase' ? Boolean(phraseCue && !parsed) : Boolean(idCue && !canonicalId(idCue));
@@ -258,6 +256,7 @@ export function App() {
           <div className="eyebrow"><span className="dot" />{labels.ready}</div>
           <h1 ref={setupHeading} tabIndex={-1}>{labels.intro}</h1>
           <p>{labels.sub}</p>
+          <Demo key={language} hindi={language === 'hi'} />
           {wave}
           <ul className="intro-facts"><li>{labels.oneCue}</li><li>{labels.sessionLimit}</li><li>{labels.originals}</li></ul>
         </section>
@@ -291,7 +290,7 @@ export function App() {
                 <span>{labels.contextual}</span></label>
             </fieldset>
             <label htmlFor="cue">{kind === 'phrase' ? labels.phrase : labels.id}</label>
-            <input placeholder={kind === 'phrase' ? 'Group B now boarding' : '47'} id="cue"  className="cue-input" value={input.cue}
+            <input placeholder={kind === 'phrase' ? (useHindiExamples ? 'ग्रुप बी की बोर्डिंग शुरू' : 'Group B now boarding') : (useHindiExamples ? '४७' : '47')} id="cue"  className="cue-input" value={input.cue}
               onChange={event => (kind === 'phrase' ? setPhraseCue : setIdCue)(event.target.value)}
               spellCheck={false} autoCapitalize="none" aria-invalid={cueInvalid || oversized} aria-describedby="cue-hint" />
             <p className={'hint' + (cueInvalid || oversized ? ' invalid' : '')} id="cue-hint">
@@ -300,7 +299,7 @@ export function App() {
             </p>
             {kind === 'context-id' && <>
               <label htmlFor="context">{labels.context}</label>
-              <input id="context" value={context} onChange={event => setContext(event.target.value)}
+              <input id="context" placeholder={useHindiExamples ? 'अगला टोकन' : 'now serving'} value={context} onChange={event => setContext(event.target.value)}
                 spellCheck={false} autoCapitalize="none" aria-invalid={contextInvalid} aria-describedby="context-hint" />
               <p className={'hint' + (contextInvalid ? ' invalid' : '')} id="context-hint">
                 {contextInvalid ? labels.contextInvalid : labels.contextHint}
@@ -308,9 +307,10 @@ export function App() {
             </>}
             <div className="examples" role="group" aria-label={labels.examples}>
               <p className="hint">{labels.examples}</p>
-              <div>{examples.map(({ label, input }) => <button className="example action" key={label} type="button"
-                onClick={() => example(input)}>{labels[label]}</button>)}</div>
+              <div>{scenarios[useHindiExamples ? 'hi' : 'en'].map(({ label, watch }) => <button className="example action" key={label} type="button"
+                onClick={() => example(watch)}>{labels[label]}</button>)}</div>
             </div>
+            <SavedCues input={parsed && !oversized ? input : null} hindi={language === 'hi'} select={example}/>
             {modes && (practice ? <>
               <Practice key={JSON.stringify(input)} profile={oversized ? null : parsed} hindi={language === 'hi'}/>
               {!testing && <p className="offline">{failed ? '' : noticeTitle}
@@ -347,6 +347,7 @@ export function App() {
         <div className="surface console-top">
           <p className="phase"><span className={'dot ' + (phase === 'listening' && !view.pendingReplay ? 'green' : '')}/>{phaseLabel}</p>
           <p className="time"><b>{count(view.remaining)}</b> {labels.left}</p>
+          <progress className="session-time" aria-hidden="true" max={600000} value={view.remaining} />
         </div>
         <section className="surface console" aria-label={labels.changed}>
           <p className="eyebrow"><span>{labels.watching}</span><span className="console-lang">{namedMode(labels, view.profile.mode)}</span></p>

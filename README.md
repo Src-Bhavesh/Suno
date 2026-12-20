@@ -20,6 +20,13 @@ SUNO is a private app for hearing a specific cue in a noisy place. Pick **Phrase
 
 **Verified locally:** the disabled CLI, deterministic loopback gateway and Chromium fixtures. **Not run:** live AWS recognition, a handset over private HTTPS/WSS, authentic venue audio, and real assistive technology. No public deployment, language accuracy, accessibility conformance, competition eligibility or submission is claimed. See [validation results](validation/results.md) and the [approved design](docs/superpowers/specs/2026-12-20-suno-noisy-places-design.md).
 
+## Try the app
+
+- **Try interactive demo** walks through a queue, airport and event in English or Hindi. Pick the announcement that matches the cue. Playback uses an available on-device voice. You can complete the exercise with text alone.
+- **Text practice** lets you edit both the cue and sample announcement. For example, set ticket 47 with “now serving” and compare “Now serving 74” with “Now serving 47”. The matching rules use simulated timing. Neither practice feature needs microphone access or AWS.
+- **Saved cues** lets you save up to eight phrases or IDs with their context. Saving is optional. Anyone using the same browser profile can view them. Use the × beside an entry to delete it. Stopping a session clears replay clips but keeps explicitly saved cues. This list never stores access codes, microphone audio or recognition results.
+- **Live setup** loads the languages enabled by the server. If the request fails or takes longer than five seconds, you can keep practicing or retry without losing your cue.
+
 ## What can match
 
 - Use the exact expected words, not an instruction to the app. A Phrase has 2–8 words. A contextual ID has 2–12 canonical letters/digits and at least one digit, with a separate 2–8-word context without ID-like terms. Don't put a bare numeric or letter-only code in Phrase: enter its full spoken wording. The setup rejects unsupported input rather than truncating it.

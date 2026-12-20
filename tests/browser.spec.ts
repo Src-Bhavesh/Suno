@@ -734,3 +734,89 @@ test('a stalled settings request leaves local practice usable', async ({ page })
   await page.getByRole('button', { name: 'Test cue' }).click();
   await expect(page.getByText('Cue matched in the sample.')).toBeVisible();
 });
+
+for (const hindi of [false, true]) {
+  test('guided demo uses cue rules and works without voices in ' + (hindi ? 'Hindi' : 'English'), async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addInitScript(() => Object.defineProperty(window, 'speechSynthesis', { value: undefined }));
+    const opened = await fixture(page);
+    await page.locator('#cue').fill('My saved phrase');
+    if (hindi) await page.getByRole('button', { name: 'हिन्दी' }).click();
+    const opener = page.getByRole('button', { name: hindi ? 'डेमो आज़माएँ' : 'Try interactive demo' });
+    await opener.click();
+    const demo = page.getByRole('dialog');
+    await demo.locator('.demo-line button').first().click();
+    await expect(demo.getByRole('status')).toContainText(hindi ? 'आवाज़ उपलब्ध नहीं' : 'Local audio is unavailable');
+    for (const i of [1, 0, 1]) {
+      const answers = demo.locator('.answer');
+      await answers.nth(1 - i).click();
+      await expect(demo.locator('.notice')).toBeVisible();
+      await answers.nth(i).click();
+      await expect(demo.locator('.preview')).toBeVisible();
+      expect(await demo.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await demo.locator('.primary').click();
+    }
+    await expect(demo).not.toBeVisible();
+    await expect(opener).toBeFocused();
+    await expect(page.locator('#cue')).toHaveValue('My saved phrase');
+    expect(opened).toHaveLength(0);
+    expect(await page.evaluate('window.sunoFixture.requested')).toBe(0);
+  });
+}
+
+test('demo chooses a local voice, cancels speech on Escape and ignores late callbacks', async ({ page }) => {
+  await page.addInitScript(() => {
+    const local = { localService: true, lang: 'en-IN' };
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {} });
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ localService: false, lang: 'en-IN' }, local],
+      speak: (speech: SpeechSynthesisUtterance) => {
+        document.body.dataset.voice = speech.voice?.localService ? 'local' : 'remote';
+      },
+      cancel: () => { document.body.dataset.voice = 'cancelled'; },
+    } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try interactive demo' }).click();
+  await page.getByRole('button', { name: 'Play Now serving 74' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-voice', 'local');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('body')).toHaveAttribute('data-voice', 'cancelled');
+});
+
+test('saving is opt-in, persists only the cue, and supports recall and deletion', async ({ page }) => {
+  const opened = await fixture(page);
+  await setUp(page, '92');
+  const read = () => page.evaluate(() => localStorage.getItem('suno.saved-cues.v1'));
+  expect(await read()).toBeNull();
+  await page.locator('.saved summary').click();
+  await page.getByRole('button', { name: 'Save current cue' }).click();
+  expect(JSON.parse((await read())!)).toEqual([{kind: 'context-id', cue: '92', context: 'now serving'}]);
+  await expect(page.getByRole('button', { name: 'Already saved' })).toBeDisabled();
+  await page.reload();
+  await page.locator('.saved summary').click();
+  await page.getByRole('button', { name: 'now serving · 92', exact: true }).click();
+  await expect(page.locator('#cue')).toHaveValue('92');
+  await expect(page.locator('#context')).toHaveValue('now serving');
+  await expect(page.locator('#code')).toHaveValue('');
+  await page.getByRole('button', { name: 'Remove now serving · 92' }).click();
+  expect(await read()).toBeNull();
+  expect(opened).toHaveLength(0);
+});
+
+test('blocked device storage still allows Hindi cue practice on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+    get() { throw new DOMException('blocked', 'SecurityError'); },
+  }));
+  await page.goto('/');
+  await page.getByRole('button', {name:'हिन्दी'}).click();
+  await page.getByRole('button', {name:'कतार', exact:true}).click();
+  await expect(page.locator('#cue')).toHaveValue('४७');
+  await page.locator('.saved summary').click();
+  await page.getByRole('button', {name:'यह संकेत सहेजें'}).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('button', {name:'संकेत जाँचें'}).click();
+  await expect(page.getByText('शब्द मेल खाते हैं।')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
